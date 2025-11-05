@@ -1,0 +1,45 @@
+{
+  "name": "sports-reservations-system",
+  "version": "1.0.0",
+  "description": "Sistema de reservas de canchas deportivas con arquitectura de microservicios",
+  "main": "index.js",
+  "scripts": {
+    "dev": "concurrently \"npm run dev:users\" \"npm run dev:bookings\" \"npm run dev:search\" \"npm run dev:gateway\" \"npm run dev:frontend\"",
+    "dev:users": "cd microservices/users-api && npm run dev",
+    "dev:bookings": "cd microservices/bookings-api && npm run dev",
+    "dev:search": "cd microservices/search-api && npm run dev",
+    "dev:gateway": "cd microservices/api-gateway && npm run dev",
+    "dev:frontend": "cd frontend && npm start",
+    "build": "npm run build:users && npm run build:bookings && npm run build:search && npm run build:gateway && npm run build:frontend",
+    "build:users": "cd microservices/users-api && npm run build",
+    "build:bookings": "cd microservices/bookings-api && npm run build",
+    "build:search": "cd microservices/search-api && npm run build",
+    "build:gateway": "cd microservices/api-gateway && npm run build",
+    "build:frontend": "cd frontend && npm run build",
+    "test": "npm run test:users && npm run test:bookings && npm run test:search && npm run test:gateway && npm run test:frontend",
+    "test:users": "cd microservices/users-api && npm test",
+    "test:bookings": "cd microservices/bookings-api && npm test",
+    "test:search": "cd microservices/search-api && npm test",
+    "test:gateway": "cd microservices/api-gateway && npm test",
+    "test:frontend": "cd frontend && npm test",
+    "docker:up": "docker-compose up -d",
+    "docker:down": "docker-compose down",
+    "docker:build": "docker-compose build",
+    "setup": "npm install && npm run setup:microservices && npm run setup:frontend",
+    "setup:microservices": "cd microservices/users-api && npm install && cd ../bookings-api && npm install && cd ../search-api && npm install && cd ../api-gateway && npm install",
+    "setup:frontend": "cd frontend && npm install"
+  },
+  "keywords": [
+    "microservices",
+    "reservations",
+    "sports",
+    "nodejs",
+    "react",
+    "typescript"
+  ],
+  "author": "Tu Nombre",
+  "license": "MIT",
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
