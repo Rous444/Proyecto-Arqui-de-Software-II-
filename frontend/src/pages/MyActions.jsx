@@ -76,7 +76,7 @@ export default function MyActions() {
                 className="link-btn btn-outline btn-small"
                 style={{ marginTop: 8 }}
               >
-                Ver cancha
+                Modificar reserva
               </Link>
             </article>
           ))}
