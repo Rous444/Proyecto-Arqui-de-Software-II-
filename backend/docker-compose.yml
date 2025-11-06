@@ -1,22 +1,24 @@
 version: '3.8'
 
 services:
-  # Base de datos PostgreSQL
-  postgres:
-    image: postgres:15
+  # Base de datos MySQL
+  mysql:
+    image: mysql:8.0
     environment:
-      POSTGRES_DB: sports_reservations
-      POSTGRES_USER: admin
-      POSTGRES_PASSWORD: password123
+      MYSQL_DATABASE: sports_reservations
+      MYSQL_USER: admin
+      MYSQL_PASSWORD: password123
+      MYSQL_ROOT_PASSWORD: password123
     ports:
-      - "5432:5432"
+      - "3307:3306"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U admin"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "admin", "-ppassword123"]
       interval: 10s
       timeout: 5s
       retries: 5
+    command: --default-authentication-plugin=mysql_native_password
 
   # Users API
   users-api:
@@ -27,14 +29,14 @@ services:
       - "3001:3001"
     environment:
       - PORT=3001
-      - DB_HOST=postgres
-      - DB_PORT=5432
+      - DB_HOST=mysql
+      - DB_PORT=3306
       - DB_USER=admin
       - DB_PASSWORD=password123
       - DB_NAME=sports_reservations
       - JWT_SECRET=your-jwt-secret-key-change-in-production
     depends_on:
-      postgres:
+      mysql:
         condition: service_healthy
     restart: unless-stopped
 
@@ -47,13 +49,13 @@ services:
       - "3002:3002"
     environment:
       - PORT=3002
-      - DB_HOST=postgres
-      - DB_PORT=5432
+      - DB_HOST=mysql
+      - DB_PORT=3306
       - DB_USER=admin
       - DB_PASSWORD=password123
       - DB_NAME=sports_reservations
     depends_on:
-      postgres:
+      mysql:
         condition: service_healthy
     restart: unless-stopped
 
@@ -66,16 +68,16 @@ services:
       - "3003:3003"
     environment:
       - PORT=3003
-      - DB_HOST=postgres
-      - DB_PORT=5432
+      - DB_HOST=mysql
+      - DB_PORT=3306
       - DB_USER=admin
       - DB_PASSWORD=password123
       - DB_NAME=sports_reservations
     depends_on:
-      postgres:
+      mysql:
         condition: service_healthy
     restart: unless-stopped
 
 volumes:
-  postgres_data:
+  mysql_data:
 

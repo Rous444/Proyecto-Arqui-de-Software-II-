@@ -6,7 +6,7 @@ import (
 	"log"
 	"os"
 
-	_ "github.com/lib/pq"
+	_ "github.com/go-sql-driver/mysql"
 )
 
 var DB *sql.DB
@@ -15,17 +15,18 @@ var DB *sql.DB
 func InitDB() error {
 	// Obtener variables de entorno con valores por defecto
 	host := getEnv("DB_HOST", "localhost")
-	port := getEnv("DB_PORT", "5432")
+	port := getEnv("DB_PORT", "3306")
 	user := getEnv("DB_USER", "admin")
 	password := getEnv("DB_PASSWORD", "password123")
 	dbname := getEnv("DB_NAME", "sports_reservations")
 
-	// Construir la cadena de conexión
-	psqlInfo := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable",
-		host, port, user, password, dbname)
+	// Construir la cadena de conexión para MySQL
+	// Formato: user:password@tcp(host:port)/dbname?charset=utf8mb4&parseTime=True&loc=Local
+	dsn := fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?charset=utf8mb4&parseTime=True&loc=Local",
+		user, password, host, port, dbname)
 
 	var err error
-	DB, err = sql.Open("postgres", psqlInfo)
+	DB, err = sql.Open("mysql", dsn)
 	if err != nil {
 		return fmt.Errorf("error abriendo conexión a la base de datos: %w", err)
 	}
@@ -35,7 +36,7 @@ func InitDB() error {
 		return fmt.Errorf("error haciendo ping a la base de datos: %w", err)
 	}
 
-	log.Println("Conexión a la base de datos establecida exitosamente")
+	log.Println("Conexión a la base de datos MySQL establecida exitosamente")
 	return nil
 }
 

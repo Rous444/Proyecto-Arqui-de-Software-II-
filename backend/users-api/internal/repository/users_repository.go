@@ -22,11 +22,10 @@ func NewUserRepository() domain.UserRepository {
 func (r *userRepository) Create(user *domain.User) error {
 	query := `
 		INSERT INTO users (email, password, name, last_name, role, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		RETURNING id
+		VALUES (?, ?, ?, ?, ?, ?, ?)
 	`
 
-	err := r.db.QueryRow(
+	result, err := r.db.Exec(
 		query,
 		user.Email,
 		user.Password,
@@ -35,12 +34,19 @@ func (r *userRepository) Create(user *domain.User) error {
 		user.Role,
 		time.Now(),
 		time.Now(),
-	).Scan(&user.ID)
+	)
 
 	if err != nil {
 		return err
 	}
 
+	// Obtener el ID generado
+	id, err := result.LastInsertId()
+	if err != nil {
+		return err
+	}
+
+	user.ID = int(id)
 	return nil
 }
 
@@ -49,7 +55,7 @@ func (r *userRepository) GetByID(id int) (*domain.User, error) {
 	query := `
 		SELECT id, email, password, name, last_name, role, created_at, updated_at
 		FROM users
-		WHERE id = $1
+		WHERE id = ?
 	`
 
 	user := &domain.User{}
@@ -79,7 +85,7 @@ func (r *userRepository) GetByEmail(email string) (*domain.User, error) {
 	query := `
 		SELECT id, email, password, name, last_name, role, created_at, updated_at
 		FROM users
-		WHERE email = $1
+		WHERE email = ?
 	`
 
 	user := &domain.User{}
@@ -108,8 +114,8 @@ func (r *userRepository) GetByEmail(email string) (*domain.User, error) {
 func (r *userRepository) Update(id int, user *domain.User) error {
 	query := `
 		UPDATE users
-		SET email = $1, name = $2, last_name = $3, role = $4, updated_at = $5
-		WHERE id = $6
+		SET email = ?, name = ?, last_name = ?, role = ?, updated_at = ?
+		WHERE id = ?
 	`
 
 	result, err := r.db.Exec(query, user.Email, user.Name, user.LastName, user.Role, time.Now(), id)
@@ -131,7 +137,7 @@ func (r *userRepository) Update(id int, user *domain.User) error {
 
 // Delete elimina un usuario por su ID
 func (r *userRepository) Delete(id int) error {
-	query := `DELETE FROM users WHERE id = $1`
+	query := `DELETE FROM users WHERE id = ?`
 
 	result, err := r.db.Exec(query, id)
 	if err != nil {
