@@ -1,0 +1,18 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  font-family: system-ui, Arial, sans-serif;
+  padding: 16px;
+}
+.container {
+  max-width: 960px;
+  margin: 0 auto;
+}
+input,
+button {
+  padding: 8px;
+}

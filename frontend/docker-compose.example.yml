@@ -1,0 +1,28 @@
+# Docker Compose - Ejemplo de configuración para el frontend
+# Este archivo debe integrarse en el docker-compose.yml principal del proyecto
+
+version: '3.8'
+
+services:
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # Configurar las variables de entorno en tiempo de build
+        VITE_API_BASE: ${API_BASE_URL:-http://api-gateway:8000}
+        VITE_USERS_PREFIX: ${USERS_PREFIX:-/api/users}
+        VITE_SEARCH_PREFIX: ${SEARCH_PREFIX:-/api/search}
+        VITE_COURTS_PREFIX: ${COURTS_PREFIX:-/api/courts}
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    depends_on:
+      - api-gateway
+    networks:
+      - app-network
+    restart: unless-stopped
+
+networks:
+  app-network:
+    driver: bridge
+
