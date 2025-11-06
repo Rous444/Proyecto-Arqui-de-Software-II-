@@ -4,7 +4,7 @@ import "time"
 
 // Court representa una cancha de fútbol en el sistema
 type Court struct {
-	ID           int       `json:"id" bson:"_id,omitempty"`
+	ID           string    `json:"id" bson:"_id,omitempty"`
 	Name         string    `json:"name" bson:"name"`
 	SportType    string    `json:"sport_type" bson:"sport_type"` // "football", "tennis", "padel"
 	Location     string    `json:"location" bson:"location"`
@@ -46,17 +46,17 @@ type UpdateCourtRequest struct {
 // CourtRepository define la interfaz para el repositorio de canchas
 type CourtRepository interface {
 	Create(court *Court) error
-	GetByID(id int) (*Court, error)
-	Update(id int, court *Court) error
-	Delete(id int) error
+	GetByID(id string) (*Court, error)
+	Update(id string, court *Court) error
+	Delete(id string) error
 	GetAll() ([]*Court, error)
 }
 
 // CourtService define la interfaz para el servicio de canchas
 type CourtService interface {
 	CreateCourt(req *CreateCourtRequest, userID int) (*Court, error)
-	GetCourtByID(id int) (*Court, error)
-	UpdateCourt(id int, req *UpdateCourtRequest, userID int, isAdmin bool) (*Court, error)
-	DeleteCourt(id int, userID int, isAdmin bool) error
+	GetCourtByID(id string) (*Court, error)
+	UpdateCourt(id string, req *UpdateCourtRequest, userID int, isAdmin bool) (*Court, error)
+	DeleteCourt(id string, userID int, isAdmin bool) error
 	GetAllCourts() ([]*Court, error)
 }

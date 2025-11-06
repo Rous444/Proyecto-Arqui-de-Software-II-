@@ -6,13 +6,14 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"products-api/internal/controllers"
-	"products-api/pkg/db"
+	"bookings-api/internal/controllers"
+	"bookings-api/pkg/db"
 
 	"github.com/gorilla/mux"
 )
 
 func main() {
+	// Inicializar conexión a MongoDB
 	if err := db.InitDB(); err != nil {
 		log.Fatalf("Error inicializando la base de datos: %v", err)
 	}
@@ -53,5 +54,5 @@ func main() {
 func healthCheck(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(map[string]string{"status": "ok", "service": "products-api"})
+	json.NewEncoder(w).Encode(map[string]string{"status": "ok", "service": "bookings-api"})
 }

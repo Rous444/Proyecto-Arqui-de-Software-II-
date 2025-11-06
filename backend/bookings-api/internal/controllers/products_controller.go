@@ -3,9 +3,8 @@ package controllers
 import (
 	"encoding/json"
 	"net/http"
-	"products-api/internal/domain"
-	"products-api/internal/service"
-	"strconv"
+	"bookings-api/internal/domain"
+	"bookings-api/internal/service"
 
 	"github.com/gorilla/mux"
 )
@@ -48,8 +47,8 @@ func (c *CourtController) CreateCourt(w http.ResponseWriter, r *http.Request) {
 // GET /api/courts/{id}
 func (c *CourtController) GetCourt(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
-	id, err := strconv.Atoi(vars["id"])
-	if err != nil {
+	id := vars["id"]
+	if id == "" {
 		respondWithError(w, http.StatusBadRequest, "ID de cancha inválido")
 		return
 	}
@@ -67,8 +66,8 @@ func (c *CourtController) GetCourt(w http.ResponseWriter, r *http.Request) {
 // PUT /api/courts/{id}
 func (c *CourtController) UpdateCourt(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
-	id, err := strconv.Atoi(vars["id"])
-	if err != nil {
+	id := vars["id"]
+	if id == "" {
 		respondWithError(w, http.StatusBadRequest, "ID de cancha inválido")
 		return
 	}
@@ -97,8 +96,8 @@ func (c *CourtController) UpdateCourt(w http.ResponseWriter, r *http.Request) {
 // DELETE /api/courts/{id}
 func (c *CourtController) DeleteCourt(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
-	id, err := strconv.Atoi(vars["id"])
-	if err != nil {
+	id := vars["id"]
+	if id == "" {
 		respondWithError(w, http.StatusBadRequest, "ID de cancha inválido")
 		return
 	}

@@ -40,23 +40,46 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # Products API
-  products-api:
+  # MongoDB - Base de datos para bookings-api
+  mongodb:
+    image: mongo:7.0
+    ports:
+      - "27017:27017"
+    environment:
+      - MONGO_INITDB_DATABASE=sports_reservations
+    volumes:
+      - mongodb_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Bookings API (API de entidad principal)
+  bookings-api:
     build:
-      context: ./products-api
+      context: ./bookings-api
       dockerfile: Dockerfile
     ports:
       - "3002:3002"
     environment:
       - PORT=3002
-      - DB_HOST=mysql
-      - DB_PORT=3306
-      - DB_USER=admin
-      - DB_PASSWORD=password123
-      - DB_NAME=sports_reservations
+      - MONGODB_HOST=mongodb
+      - MONGODB_PORT=27017
+      - MONGODB_DATABASE=sports_reservations
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=guest
+      - RABBITMQ_PASSWORD=guest
+      - USERS_API_URL=http://users-api:3001
     depends_on:
-      mysql:
+      mongodb:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      users-api:
+        condition: service_started
     restart: unless-stopped
 
   # SolR - Motor de búsqueda
@@ -130,7 +153,7 @@ services:
       - RABBITMQ_PASSWORD=guest
       - MEMCACHED_HOST=memcached
       - MEMCACHED_PORT=11211
-      - API_BASE_URL=http://products-api:3002
+      - API_BASE_URL=http://bookings-api:3002
     depends_on:
       mysql:
         condition: service_healthy
@@ -144,6 +167,7 @@ services:
 
 volumes:
   mysql_data:
+  mongodb_data:
   solr_data:
   rabbitmq_data:
 
