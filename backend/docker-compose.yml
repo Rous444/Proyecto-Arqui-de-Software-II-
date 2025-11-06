@@ -59,6 +59,54 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # SolR - Motor de búsqueda
+  solr:
+    image: solr:9.3
+    ports:
+      - "8983:8983"
+    volumes:
+      - solr_data:/var/solr
+    environment:
+      - SOLR_HEAP=512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8983/solr/courts/admin/ping | grep -q '\"status\":\"OK\"' || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 90s
+    command:
+      - solr-precreate
+      - courts
+
+  # RabbitMQ - Message broker
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      - RABBITMQ_DEFAULT_USER=guest
+      - RABBITMQ_DEFAULT_PASS=guest
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Memcached - Caché distribuida
+  memcached:
+    image: memcached:alpine
+    ports:
+      - "11211:11211"
+    command: ["memcached", "-m", "128"]
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "11211"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   # Search API
   search-api:
     build:
@@ -73,11 +121,29 @@ services:
       - DB_USER=admin
       - DB_PASSWORD=password123
       - DB_NAME=sports_reservations
+      - SOLR_HOST=solr
+      - SOLR_PORT=8983
+      - SOLR_CORE=courts
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=guest
+      - RABBITMQ_PASSWORD=guest
+      - MEMCACHED_HOST=memcached
+      - MEMCACHED_PORT=11211
+      - API_BASE_URL=http://products-api:3002
     depends_on:
       mysql:
+        condition: service_healthy
+      solr:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      memcached:
         condition: service_healthy
     restart: unless-stopped
 
 volumes:
   mysql_data:
+  solr_data:
+  rabbitmq_data:
 
