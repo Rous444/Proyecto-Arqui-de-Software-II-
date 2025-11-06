@@ -1,17 +1,17 @@
 package db
 
 import (
-	"database/sql"
 	"fmt"
 	"log"
 	"os"
 
-	_ "github.com/go-sql-driver/mysql"
+	"gorm.io/driver/mysql"
+	"gorm.io/gorm"
 )
 
-var DB *sql.DB
+var DB *gorm.DB
 
-// InitDB inicializa la conexión a la base de datos
+// InitDB inicializa la conexión a la base de datos usando GORM
 func InitDB() error {
 	// Obtener variables de entorno con valores por defecto
 	host := getEnv("DB_HOST", "localhost")
@@ -26,24 +26,23 @@ func InitDB() error {
 		user, password, host, port, dbname)
 
 	var err error
-	DB, err = sql.Open("mysql", dsn)
+	DB, err = gorm.Open(mysql.Open(dsn), &gorm.Config{})
 	if err != nil {
 		return fmt.Errorf("error abriendo conexión a la base de datos: %w", err)
 	}
 
-	// Verificar la conexión
-	if err = DB.Ping(); err != nil {
-		return fmt.Errorf("error haciendo ping a la base de datos: %w", err)
-	}
-
-	log.Println("Conexión a la base de datos MySQL establecida exitosamente")
+	log.Println("Conexión a la base de datos MySQL establecida exitosamente con GORM")
 	return nil
 }
 
 // CloseDB cierra la conexión a la base de datos
 func CloseDB() error {
 	if DB != nil {
-		return DB.Close()
+		sqlDB, err := DB.DB()
+		if err != nil {
+			return err
+		}
+		return sqlDB.Close()
 	}
 	return nil
 }

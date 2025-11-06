@@ -4,14 +4,14 @@ import "time"
 
 // User representa un usuario en el sistema
 type User struct {
-	ID        int       `json:"id" db:"id"`
-	Email     string    `json:"email" db:"email"`
-	Password  string    `json:"-" db:"password"` // No se expone en JSON
-	Name      string    `json:"name" db:"name"`
-	LastName  string    `json:"last_name" db:"last_name"`
-	Role      string    `json:"role" db:"role"` // "user", "admin", "owner"
-	CreatedAt time.Time `json:"created_at" db:"created_at"`
-	UpdatedAt time.Time `json:"updated_at" db:"updated_at"`
+	ID        int       `json:"id" gorm:"primaryKey;autoIncrement"`
+	Email     string    `json:"email" gorm:"uniqueIndex;not null;size:255"`
+	Password  string    `json:"-" gorm:"not null;size:255"` // No se expone en JSON
+	Name      string    `json:"name" gorm:"not null;size:255"`
+	LastName  string    `json:"last_name" gorm:"not null;size:255"`
+	Role      string    `json:"role" gorm:"not null;default:'user';size:50"` // "user", "admin", "owner"
+	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
+	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`
 }
 
 // CreateUserRequest representa la solicitud para crear un usuario

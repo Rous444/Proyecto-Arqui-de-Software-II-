@@ -7,21 +7,23 @@ import (
 	"net/http"
 	"os"
 	"users-api/internal/controllers"
+	"users-api/internal/domain"
 	"users-api/pkg/db"
+	"users-api/pkg/middleware"
 
 	"github.com/gorilla/mux"
 )
 
 func main() {
-	// Inicializar conexión a la base de datos
+	// Inicializar conexión a la base de datos con GORM
 	if err := db.InitDB(); err != nil {
 		log.Fatalf("Error inicializando la base de datos: %v", err)
 	}
 	defer db.CloseDB()
 
-	// Crear tabla de usuarios si no existe
-	if err := createUsersTable(); err != nil {
-		log.Fatalf("Error creando la tabla de usuarios: %v", err)
+	// Migrar esquema de base de datos (crear/actualizar tablas)
+	if err := db.DB.AutoMigrate(&domain.User{}); err != nil {
+		log.Fatalf("Error migrando la base de datos: %v", err)
 	}
 
 	// Inicializar controlador
@@ -31,13 +33,27 @@ func main() {
 	router := mux.NewRouter()
 	apiRouter := router.PathPrefix("/api").Subrouter()
 
-	// Rutas de usuarios
-	apiRouter.HandleFunc("/users", userController.CreateUser).Methods("POST")
-	apiRouter.HandleFunc("/users", userController.ListUsers).Methods("GET")
-	apiRouter.HandleFunc("/users/{id}", userController.GetUser).Methods("GET")
-	apiRouter.HandleFunc("/users/{id}", userController.UpdateUser).Methods("PUT")
-	apiRouter.HandleFunc("/users/{id}", userController.DeleteUser).Methods("DELETE")
+	// Rutas públicas (sin autenticación)
 	apiRouter.HandleFunc("/users/login", userController.Login).Methods("POST")
+	apiRouter.HandleFunc("/users", userController.CreateUser).Methods("POST") // Registro público
+
+	// Rutas protegidas que requieren solo autenticación
+	protectedRouter := apiRouter.PathPrefix("").Subrouter()
+	protectedRouter.Use(middleware.AuthMiddleware)
+	protectedRouter.HandleFunc("/users/{id}", userController.GetUser).Methods("GET")
+
+	// Rutas que requieren ser admin o dueño del recurso
+	adminOrOwnerRouter := apiRouter.PathPrefix("").Subrouter()
+	adminOrOwnerRouter.Use(middleware.AuthMiddleware)
+	adminOrOwnerRouter.Use(middleware.AdminOrOwnerMiddleware)
+	adminOrOwnerRouter.HandleFunc("/users/{id}", userController.UpdateUser).Methods("PUT")
+	adminOrOwnerRouter.HandleFunc("/users/{id}", userController.DeleteUser).Methods("DELETE")
+
+	// Rutas que requieren ser admin
+	adminRouter := apiRouter.PathPrefix("").Subrouter()
+	adminRouter.Use(middleware.AuthMiddleware)
+	adminRouter.Use(middleware.AdminOnlyMiddleware)
+	adminRouter.HandleFunc("/users", userController.ListUsers).Methods("GET")
 
 	// Ruta de salud
 	router.HandleFunc("/health", healthCheck).Methods("GET")
@@ -70,22 +86,3 @@ func healthCheck(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{"status": "ok", "service": "users-api"})
 }
 
-// createUsersTable crea la tabla de usuarios si no existe
-func createUsersTable() error {
-	query := `
-		CREATE TABLE IF NOT EXISTS users (
-			id INT AUTO_INCREMENT PRIMARY KEY,
-			email VARCHAR(255) UNIQUE NOT NULL,
-			password VARCHAR(255) NOT NULL,
-			name VARCHAR(255) NOT NULL,
-			last_name VARCHAR(255) NOT NULL,
-			role VARCHAR(50) NOT NULL DEFAULT 'user',
-			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-			INDEX idx_users_email (email)
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-	`
-
-	_, err := db.DB.Exec(query)
-	return err
-}
