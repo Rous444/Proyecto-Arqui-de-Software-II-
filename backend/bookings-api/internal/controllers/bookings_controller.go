@@ -9,70 +9,70 @@ import (
 	"github.com/gorilla/mux"
 )
 
-type CourtController struct {
-	service domain.CourtService
+type BookingController struct {
+	service domain.BookingService
 }
 
-// NewCourtController crea una nueva instancia del controlador de canchas
-func NewCourtController() *CourtController {
-	return &CourtController{
-		service: service.NewCourtService(),
+// NewBookingController crea una nueva instancia del controlador de reservas
+func NewBookingController() *BookingController {
+	return &BookingController{
+		service: service.NewBookingService(),
 	}
 }
 
-// CreateCourt maneja la creación de una nueva cancha
-// POST /api/courts
-func (c *CourtController) CreateCourt(w http.ResponseWriter, r *http.Request) {
-	var req domain.CreateCourtRequest
+// CreateBooking maneja la creación de una nueva reserva
+// POST /api/bookings
+func (c *BookingController) CreateBooking(w http.ResponseWriter, r *http.Request) {
+	var req domain.CreateBookingRequest
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		respondWithError(w, http.StatusBadRequest, "Formato de solicitud inválido")
 		return
 	}
 
-	// Obtener userID del token JWT (por ahora usar el OwnerID del request)
+	// Obtener userID del token JWT (por ahora usar el UserID del request)
 	// En producción, esto vendría del middleware de autenticación
-	userID := req.OwnerID
+	userID := req.UserID
 
-	court, err := c.service.CreateCourt(&req, userID)
+	booking, err := c.service.CreateBooking(&req, userID)
 	if err != nil {
 		respondWithError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
-	respondWithJSON(w, http.StatusCreated, court)
+	respondWithJSON(w, http.StatusCreated, booking)
 }
 
-// GetCourt maneja la obtención de una cancha por ID
-// GET /api/courts/{id}
-func (c *CourtController) GetCourt(w http.ResponseWriter, r *http.Request) {
+// GetBooking maneja la obtención de una reserva por ID
+// GET /api/bookings/{id}
+func (c *BookingController) GetBooking(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	id := vars["id"]
 	if id == "" {
-		respondWithError(w, http.StatusBadRequest, "ID de cancha inválido")
+		respondWithError(w, http.StatusBadRequest, "ID de reserva inválido")
 		return
 	}
 
-	court, err := c.service.GetCourtByID(id)
+	booking, err := c.service.GetBookingByID(id)
 	if err != nil {
 		respondWithError(w, http.StatusNotFound, err.Error())
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, court)
+	respondWithJSON(w, http.StatusOK, booking)
 }
 
-// UpdateCourt maneja la actualización de una cancha
-// PUT /api/courts/{id}
-func (c *CourtController) UpdateCourt(w http.ResponseWriter, r *http.Request) {
+// UpdateBooking maneja la actualización de una reserva
+// PUT /api/bookings/{id}
+func (c *BookingController) UpdateBooking(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	id := vars["id"]
 	if id == "" {
-		respondWithError(w, http.StatusBadRequest, "ID de cancha inválido")
+		respondWithError(w, http.StatusBadRequest, "ID de reserva inválido")
 		return
 	}
 
-	var req domain.UpdateCourtRequest
+	var req domain.UpdateBookingRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		respondWithError(w, http.StatusBadRequest, "Formato de solicitud inválido")
 		return
@@ -83,22 +83,22 @@ func (c *CourtController) UpdateCourt(w http.ResponseWriter, r *http.Request) {
 	userID := 0      // Se obtendría del token
 	isAdmin := false // Se obtendría del token
 
-	court, err := c.service.UpdateCourt(id, &req, userID, isAdmin)
+	booking, err := c.service.UpdateBooking(id, &req, userID, isAdmin)
 	if err != nil {
 		respondWithError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, court)
+	respondWithJSON(w, http.StatusOK, booking)
 }
 
-// DeleteCourt maneja la eliminación de una cancha
-// DELETE /api/courts/{id}
-func (c *CourtController) DeleteCourt(w http.ResponseWriter, r *http.Request) {
+// DeleteBooking maneja la eliminación de una reserva
+// DELETE /api/bookings/{id}
+func (c *BookingController) DeleteBooking(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	id := vars["id"]
 	if id == "" {
-		respondWithError(w, http.StatusBadRequest, "ID de cancha inválido")
+		respondWithError(w, http.StatusBadRequest, "ID de reserva inválido")
 		return
 	}
 
@@ -107,25 +107,25 @@ func (c *CourtController) DeleteCourt(w http.ResponseWriter, r *http.Request) {
 	userID := 0      // Se obtendría del token
 	isAdmin := false // Se obtendría del token
 
-	err = c.service.DeleteCourt(id, userID, isAdmin)
+	err := c.service.DeleteBooking(id, userID, isAdmin)
 	if err != nil {
 		respondWithError(w, http.StatusNotFound, err.Error())
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, map[string]string{"message": "Cancha eliminada exitosamente"})
+	respondWithJSON(w, http.StatusOK, map[string]string{"message": "Reserva eliminada exitosamente"})
 }
 
-// GetAllCourts maneja la obtención de todas las canchas
-// GET /api/courts
-func (c *CourtController) GetAllCourts(w http.ResponseWriter, r *http.Request) {
-	courts, err := c.service.GetAllCourts()
+// GetAllBookings maneja la obtención de todas las reservas
+// GET /api/bookings
+func (c *BookingController) GetAllBookings(w http.ResponseWriter, r *http.Request) {
+	bookings, err := c.service.GetAllBookings()
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, courts)
+	respondWithJSON(w, http.StatusOK, bookings)
 }
 
 // Helper functions
@@ -148,3 +148,4 @@ func respondWithJSON(w http.ResponseWriter, code int, payload interface{}) {
 	w.WriteHeader(code)
 	w.Write(response)
 }
+

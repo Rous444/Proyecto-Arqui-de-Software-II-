@@ -35,7 +35,7 @@ func NewPublisher() (*Publisher, error) {
 	}
 
 	// Declarar exchange (topic)
-	exchangeName := "court_events"
+	exchangeName := "booking_events"
 	err = channel.ExchangeDeclare(
 		exchangeName, // name
 		"topic",      // type
@@ -72,8 +72,8 @@ func (p *Publisher) PublishCRUDEvent(eventType string, entityID interface{}, ent
 		return fmt.Errorf("error serializando evento: %w", err)
 	}
 
-	routingKey := fmt.Sprintf("court.%s", eventType)
-	exchangeName := "court_events"
+	routingKey := fmt.Sprintf("booking.%s", eventType)
+	exchangeName := "booking_events"
 
 	err = p.channel.Publish(
 		exchangeName, // exchange

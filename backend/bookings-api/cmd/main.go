@@ -1,13 +1,13 @@
 ﻿package main
 
 import (
+	"bookings-api/internal/controllers"
+	"bookings-api/pkg/db"
 	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
-	"bookings-api/internal/controllers"
-	"bookings-api/pkg/db"
 
 	"github.com/gorilla/mux"
 )
@@ -19,16 +19,16 @@ func main() {
 	}
 	defer db.CloseDB()
 
-	courtController := controllers.NewCourtController()
+	bookingController := controllers.NewBookingController()
 
 	router := mux.NewRouter()
 	apiRouter := router.PathPrefix("/api").Subrouter()
 
-	apiRouter.HandleFunc("/courts", courtController.CreateCourt).Methods("POST")
-	apiRouter.HandleFunc("/courts", courtController.GetAllCourts).Methods("GET")
-	apiRouter.HandleFunc("/courts/{id}", courtController.GetCourt).Methods("GET")
-	apiRouter.HandleFunc("/courts/{id}", courtController.UpdateCourt).Methods("PUT")
-	apiRouter.HandleFunc("/courts/{id}", courtController.DeleteCourt).Methods("DELETE")
+	apiRouter.HandleFunc("/bookings", bookingController.CreateBooking).Methods("POST")
+	apiRouter.HandleFunc("/bookings", bookingController.GetAllBookings).Methods("GET")
+	apiRouter.HandleFunc("/bookings/{id}", bookingController.GetBooking).Methods("GET")
+	apiRouter.HandleFunc("/bookings/{id}", bookingController.UpdateBooking).Methods("PUT")
+	apiRouter.HandleFunc("/bookings/{id}", bookingController.DeleteBooking).Methods("DELETE")
 
 	router.HandleFunc("/health", healthCheck).Methods("GET")
 
@@ -39,11 +39,11 @@ func main() {
 
 	log.Printf("Servidor iniciado en el puerto %s", port)
 	log.Printf("Endpoints disponibles:")
-	log.Printf("  POST   /api/courts - Crear cancha")
-	log.Printf("  GET    /api/courts - Listar todas las canchas")
-	log.Printf("  GET    /api/courts/{id} - Obtener cancha por ID")
-	log.Printf("  PUT    /api/courts/{id} - Actualizar cancha")
-	log.Printf("  DELETE /api/courts/{id} - Eliminar cancha")
+	log.Printf("  POST   /api/bookings - Crear reserva")
+	log.Printf("  GET    /api/bookings - Listar todas las reservas")
+	log.Printf("  GET    /api/bookings/{id} - Obtener reserva por ID")
+	log.Printf("  PUT    /api/bookings/{id} - Actualizar reserva")
+	log.Printf("  DELETE /api/bookings/{id} - Eliminar reserva")
 	log.Printf("  GET    /health - Health check")
 
 	if err := http.ListenAndServe(fmt.Sprintf(":%s", port), router); err != nil {
