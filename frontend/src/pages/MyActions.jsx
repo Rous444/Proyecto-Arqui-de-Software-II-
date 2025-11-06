@@ -38,8 +38,8 @@ export default function MyActions() {
 
   return (
     <main className="container">
-      <Link to="/" style={{ display: "inline-block", marginBottom: 12 }}>
-        ← Volver
+      <Link to="/" className="link-back">
+        Volver
       </Link>
       <h1>Mis Reservas</h1>
       {reservations.length === 0 ? (
@@ -73,7 +73,8 @@ export default function MyActions() {
               )}
               <Link
                 to={`/detail/${reservation.court_id}`}
-                style={{ marginTop: 8, display: "inline-block" }}
+                className="link-btn btn-outline btn-small"
+                style={{ marginTop: 8 }}
               >
                 Ver cancha
               </Link>

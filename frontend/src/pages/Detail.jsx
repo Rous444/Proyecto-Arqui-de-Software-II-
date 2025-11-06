@@ -23,13 +23,9 @@ export default function Detail() {
         const today = new Date();
         const nextWeek = new Date(today);
         nextWeek.setDate(today.getDate() + 7);
-
-        const fromDate = today.toISOString().split("T")[0];
-        const toDate = nextWeek.toISOString().split("T")[0];
-
         const av = await availability(id, {
-          from_date: fromDate,
-          to_date: toDate,
+          from_date: today.toISOString().split("T")[0],
+          to_date: nextWeek.toISOString().split("T")[0],
           slot_minutes: 60,
         });
         setSlots(av?.slots ?? []);
@@ -62,65 +58,72 @@ export default function Detail() {
   if (loading)
     return (
       <main className="container">
-        <p>Cargando...</p>
+        <div className="card">Cargando…</div>
       </main>
     );
   if (error && !court)
     return (
       <main className="container">
-        <p style={{ color: "tomato" }}>{error}</p>
+        <div className="card" style={{ color: "tomato" }}>
+          {error}
+        </div>
       </main>
     );
   if (!court)
     return (
       <main className="container">
-        <p>Cancha no encontrada</p>
+        <div className="card">Cancha no encontrada</div>
       </main>
     );
 
   return (
     <main className="container">
-      <Link to="/" style={{ display: "inline-block", marginBottom: 12 }}>
-        ← Volver
-      </Link>
-      <h2>
-        {court.name} – {court.city}
-      </h2>
-      <p>
-        {court.sport} · ${court.price_per_hour}/h
-      </p>
-      {court.description && (
-        <p style={{ marginTop: 12 }}>{court.description}</p>
-      )}
-      <h3 style={{ marginTop: 24 }}>Disponibilidad</h3>
-      {error && <p style={{ color: "tomato" }}>{error}</p>}
-      {slots.length === 0 ? (
-        <p>No hay horarios disponibles en los próximos días.</p>
-      ) : (
-        <ul style={{ listStyle: "none", padding: 0 }}>
-          {slots.map((s, i) => (
-            <li
-              key={i}
-              style={{
-                border: "1px solid #ddd",
-                padding: 12,
-                borderRadius: 8,
-                marginBottom: 8,
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}
-            >
-              <div>
-                <strong>{s.date}</strong> {s.start}-{s.end}
+      <div className="row" style={{ marginBottom: 12 }}>
+        <Link to="/" className="link-back">
+          Volver
+        </Link>
+      </div>
+
+      <div className="card">
+        <h2>
+          {court.name} – {court.city}
+        </h2>
+        <p style={{ color: "var(--muted)" }}>
+          {court.sport} · ${court.price_per_hour}/h
+        </p>
+        {court.description && (
+          <p style={{ marginTop: 12 }}>{court.description}</p>
+        )}
+        <hr />
+        <h3>Disponibilidad</h3>
+        {error && <p style={{ color: "tomato" }}>{error}</p>}
+
+        {slots.length === 0 ? (
+          <div className="card" style={{ marginTop: 10 }}>
+            No hay horarios disponibles en los próximos días.
+          </div>
+        ) : (
+          <div
+            className="grid"
+            style={{
+              gridTemplateColumns: "repeat(auto-fill, minmax(220px,1fr))",
+              marginTop: 10,
+            }}
+          >
+            {slots.map((s, i) => (
+              <div key={i} className="card" style={{ padding: 12 }}>
+                <div style={{ fontWeight: 600 }}>{s.date}</div>
+                <div style={{ margin: "6px 0" }}>
+                  {s.start} – {s.end}
+                </div>
+                <button onClick={() => onReserve(s)} disabled={reserving}>
+                  {reserving ? "Reservando..." : "Reservar"}
+                </button>
               </div>
-              <button onClick={() => onReserve(s)} disabled={reserving}>
-                {reserving ? "Reservando..." : "Reservar"}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+            ))}
+          </div>
+        )}
+      </div>
     </main>
   );
 }

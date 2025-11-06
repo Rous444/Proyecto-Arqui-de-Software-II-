@@ -2,110 +2,119 @@
 import { useEffect, useState } from "react";
 import { searchCourts } from "@/api/search";
 import CourtCard from "@/components/CourtCard.jsx";
-import SearchBar from "@/components/SearchBar.jsx";
-import { Link } from "react-router-dom";
-import { useAuth } from "@/store/auth.jsx";
-import { useNavigate } from "react-router-dom";
+import { normalizeQuery, norm, expandQuery } from "@/utils/text";
+
+const PAGE_SIZE = 9;
 
 export default function Home() {
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
-  const [data, setData] = useState({ items: [], total: 0 });
+  const [all, setAll] = useState([]); // 👈 lote cacheado
+  const [filtered, setFiltered] = useState([]); // 👈 resultado de filtro local
   const [loading, setLoading] = useState(false);
-  const { jwt, setJwt } = useAuth();
-  const nav = useNavigate();
 
-  const fetchData = async (p = page, query = q) => {
-    try {
-      setLoading(true);
-      // Empty query should still show paginated results
-      const res = await searchCourts(query || "", {
-        page: p,
-        size: 10,
-        sort: "price_asc",
-      });
-      setData(res);
-    } catch {
-      setData({ items: [], total: 0 });
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // 1) Cargar un lote amplio al iniciar (sin q)
   useEffect(() => {
-    fetchData(1, ""); /* carga inicial con empty query */
+    (async () => {
+      setLoading(true);
+      try {
+        // si tu API no soporta size grande, subí la paginación o cambiá a 200
+        const wide = await searchCourts(undefined, {
+          page: 1,
+          size: 500,
+          sort: "price_asc",
+        });
+        setAll(Array.isArray(wide?.items) ? wide.items : []);
+        setFiltered(Array.isArray(wide?.items) ? wide.items : []);
+      } finally {
+        setLoading(false);
+      }
+    })();
   }, []);
 
-  const handleSearch = () => {
-    setPage(1);
-    fetchData(1, q);
+  // 2) Filtro local (insensible a acentos y mayúsculas, con sinónimos)
+  const applyLocalFilter = (raw) => {
+    const nq = normalizeQuery(raw);
+    if (!nq) return setFiltered(all);
+
+    const variants = expandQuery(raw); // incluye nq + sinónimos
+    const match = (txt) => {
+      const t = norm(txt);
+      return variants.some((v) => t.includes(v));
+    };
+
+    const result = all.filter(
+      (it) => match(it.name) || match(it.sport) || match(it.city)
+    );
+
+    setFiltered(result);
   };
 
-  const handleLogout = () => {
-    setJwt(null);
-    nav("/login");
+  // 3) Buscar (solo local). Si querés, dejá un plan B al backend acá.
+  const onSearch = () => {
+    setPage(1);
+    applyLocalFilter(q);
   };
+
+  // 4) Datos paginados para render
+  const start = (page - 1) * PAGE_SIZE;
+  const current = filtered.slice(start, start + PAGE_SIZE);
+  const total = filtered.length;
 
   return (
     <main className="container">
-      <nav
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          marginBottom: 20,
-        }}
-      >
-        <h1>Buscar Canchas</h1>
-        <div style={{ display: "flex", gap: 12 }}>
-          <Link to="/my-actions">Mis Reservas</Link>
-          <Link to="/admin">Admin</Link>
-          <button onClick={handleLogout}>Cerrar Sesión</button>
+      <div className="card" style={{ marginBottom: 14 }}>
+        <h1>Encontrá tu cancha</h1>
+        <div className="row" style={{ marginTop: 8 }}>
+          <input
+            style={{ flex: 1 }}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="cordoba, fútbol5, sintético..."
+            onKeyDown={(e) => {
+              if (e.key === "Enter") onSearch();
+            }}
+          />
+          <button className="btn" onClick={onSearch}>
+            Buscar
+          </button>
         </div>
-      </nav>
+      </div>
 
-      <SearchBar q={q} setQ={setQ} onSearch={handleSearch} />
+      {loading && <div className="card">Cargando…</div>}
 
-      {loading && <p>Cargando...</p>}
-
-      <section style={{ marginTop: 12 }}>
-        {data.items.map((c) => (
+      <section className="grid">
+        {current.map((c) => (
           <CourtCard key={c.id} court={c} />
         ))}
-        {!loading && data.items.length === 0 && <p>Sin resultados…</p>}
       </section>
 
-      {data.total > 0 && (
+      {!loading && current.length === 0 && (
         <div
-          style={{
-            display: "flex",
-            gap: 8,
-            marginTop: 12,
-            justifyContent: "center",
-            alignItems: "center",
-          }}
+          className="card"
+          style={{ marginTop: 14, textAlign: "center", color: "var(--muted)" }}
+        >
+          Sin resultados… probá con otro filtro
+        </div>
+      )}
+
+      {total > PAGE_SIZE && (
+        <div
+          className="row"
+          style={{ justifyContent: "center", marginTop: 16 }}
         >
           <button
+            className="btn-outline btn-small"
             disabled={page === 1}
-            onClick={() => {
-              const p = page - 1;
-              setPage(p);
-              fetchData(p, q);
-            }}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
           >
             Anterior
           </button>
-          <span>
-            {" "}
-            Página {page} de {Math.ceil(data.total / 10)}{" "}
-          </span>
+          <span className="kbd">{page}</span>
           <button
-            disabled={page * 10 >= data.total}
-            onClick={() => {
-              const p = page + 1;
-              setPage(p);
-              fetchData(p, q);
-            }}
+            className="btn-outline btn-small"
+            disabled={start + PAGE_SIZE >= total}
+            onClick={() => setPage((p) => p + 1)}
           >
             Siguiente
           </button>

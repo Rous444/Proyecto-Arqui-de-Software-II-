@@ -96,8 +96,8 @@ export default function AdminPanel() {
 
   return (
     <main className="container">
-      <Link to="/" style={{ display: "inline-block", marginBottom: 12 }}>
-        ← Volver
+      <Link to="/" className="link-back">
+        Volver
       </Link>
       <h1>Panel de Administración</h1>
       <h2>Todas las Reservas</h2>

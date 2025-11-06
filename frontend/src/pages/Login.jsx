@@ -30,30 +30,50 @@ export default function Login() {
   };
 
   return (
-    <main className="container">
-      <h1>Ingresar</h1>
-      <form onSubmit={onSubmit}>
-        <input
-          placeholder="Usuario o Email"
-          value={usernameOrEmail}
-          onChange={(e) => setUsernameOrEmail(e.target.value)}
-          required
-        />
-        <input
-          placeholder="Contraseña"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-        {err && <p style={{ color: "tomato" }}>{err}</p>}
-        <button type="submit" disabled={loading}>
-          {loading ? "Entrando..." : "Entrar"}
-        </button>
-        <p style={{ marginTop: 12, textAlign: "center" }}>
-          ¿No tienes cuenta? <Link to="/register">Regístrate aquí</Link>
+    <main
+      className="container"
+      style={{ display: "grid", placeItems: "center", minHeight: "70vh" }}
+    >
+      <div className="card" style={{ maxWidth: 420, width: "100%" }}>
+        <h1>Ingresar</h1>
+        <p style={{ marginTop: 0, color: "var(--muted)" }}>
+          Accedé con tu cuenta para reservar
         </p>
-      </form>
+        <form
+          onSubmit={onSubmit}
+          style={{ display: "grid", gap: 10, marginTop: 12 }}
+        >
+          <input
+            placeholder="Usuario o Email"
+            value={usernameOrEmail}
+            onChange={(e) => setUsernameOrEmail(e.target.value)}
+            required
+          />
+          <input
+            placeholder="Contraseña"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+          {err && <p style={{ color: "tomato", margin: "6px 0 0" }}>{err}</p>}
+          <div
+            className="row"
+            style={{ justifyContent: "space-between", marginTop: 6 }}
+          >
+            <button type="submit" disabled={loading}>
+              {loading ? "Entrando..." : "Entrar"}
+            </button>
+            <Link
+              to="/register"
+              className="btn-ghost"
+              style={{ padding: "10px 12px", textDecoration: "none" }}
+            >
+              Crear cuenta
+            </Link>
+          </div>
+        </form>
+      </div>
     </main>
   );
 }

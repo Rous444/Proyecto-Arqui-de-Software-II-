@@ -2,14 +2,30 @@ import { Link } from "react-router-dom";
 
 export default function Congrats() {
   return (
-    <main className="container">
-      <h1>¡Reserva completada! 🎉</h1>
-      <p>Tu reserva se ha realizado exitosamente.</p>
-      <div style={{ marginTop: 20 }}>
-        <Link to="/" style={{ marginRight: 12 }}>
-          Volver al inicio
-        </Link>
-        <Link to="/my-actions">Ver mis reservas</Link>
+    <main
+      className="container"
+      style={{ display: "grid", placeItems: "center", height: "70vh" }}
+    >
+      <div
+        className="card"
+        style={{ textAlign: "center", padding: "28px 24px", maxWidth: 480 }}
+      >
+        <div style={{ fontSize: 42, marginBottom: 10 }}>🎉</div>
+        <h1>¡Reserva confirmada!</h1>
+        <p style={{ color: "var(--muted)" }}>
+          Te enviamos los detalles a tu email.
+        </p>
+        <div
+          className="row"
+          style={{ justifyContent: "center", marginTop: 12 }}
+        >
+          <Link to="/" className="link-btn btn-outline">
+            Volver al inicio
+          </Link>
+          <Link to="/my-actions" className="link-btn btn-outline">
+            Ver mis reservas
+          </Link>
+        </div>
       </div>
     </main>
   );

@@ -1,18 +1,209 @@
+:root {
+  --bg: #0b0c10;
+  --panel: #111217;
+  --muted: #a4a7b0;
+  --text: #e8eaf2;
+  --primary: #4f7cff;
+  --primary-2: #3a63da;
+  --radius: 14px;
+  --shadow: 0 6px 24px rgba(0, 0, 0, 0.28);
+}
+
+* {
+  box-sizing: border-box;
+}
 html,
 body,
 #root {
   height: 100%;
-  margin: 0;
 }
 body {
-  font-family: system-ui, Arial, sans-serif;
-  padding: 16px;
+  margin: 0;
+  background: radial-gradient(
+      1400px 800px at 10% -10%,
+      #1a2040 0%,
+      #0d0f1a 50%,
+      #090a0f 100%
+    )
+    fixed;
+  color: var(--text);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial;
 }
+
 .container {
-  max-width: 960px;
+  max-width: 1080px;
   margin: 0 auto;
+  padding: 24px;
 }
+
+.card {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.04),
+    rgba(255, 255, 255, 0.02)
+  );
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 18px;
+  backdrop-filter: blur(8px);
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0 0 10px;
+}
+h1 {
+  font-size: clamp(24px, 3.6vw, 34px);
+}
+h2 {
+  font-size: clamp(20px, 2.8vw, 26px);
+}
+h3 {
+  font-size: clamp(16px, 2.4vw, 20px);
+  color: #dfe3f6;
+}
+
 input,
 button {
-  padding: 8px;
+  font: inherit;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  padding: 10px 12px;
+  outline: none;
+}
+input::placeholder {
+  color: #9aa0b4;
+}
+
+button {
+  cursor: pointer;
+  background: linear-gradient(180deg, var(--primary), var(--primary-2));
+  border: none;
+  color: white;
+  font-weight: 600;
+  transition: transform 0.08s ease, filter 0.2s ease;
+}
+button:hover {
+  filter: brightness(1.08);
+}
+button:active {
+  transform: translateY(1px);
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-ghost {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.badge {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: rgba(79, 124, 255, 0.18);
+  color: #bcd0ff;
+  border: 1px solid rgba(79, 124, 255, 0.35);
+}
+
+.kbd {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.04);
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.12),
+    transparent
+  );
+  margin: 16px 0;
+}
+
+/* Links generales */
+a {
+  color: #cfd6ff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(207, 214, 255, 0.35);
+}
+a:hover {
+  text-decoration-color: rgba(207, 214, 255, 0.85);
+}
+
+/* Botones */
+.btn {
+  background: linear-gradient(180deg, var(--primary), var(--primary-2));
+  border: none;
+  color: #fff;
+  font-weight: 600;
+  padding: 10px 14px;
+  border-radius: 12px;
+}
+.btn-outline {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #cfd6ff;
+}
+.btn-small {
+  padding: 8px 10px;
+  font-size: 14px;
+}
+
+/* Link con pinta de botón (para <Link>/<a>) */
+.link-btn {
+  display: inline-block;
+  text-decoration: none;
+}
+.link-btn.btn-outline {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+
+/* Link “Volver” */
+.link-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #cfd6ff;
+  text-decoration: none;
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.link-back::before {
+  content: "←";
+  opacity: 0.9;
+}
+.link-back:hover {
+  background: rgba(255, 255, 255, 0.07);
 }
