@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"time"
 )
@@ -32,11 +33,70 @@ type SolrDocument struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 }
 
+// SolrDocumentRaw representa un documento como viene de Solr (con arrays)
+type SolrDocumentRaw struct {
+	ID           string      `json:"id"`
+	Name         []string    `json:"name"`
+	SportType    []string    `json:"sport_type"`
+	Location     []string    `json:"location"`
+	Address      []string    `json:"address"`
+	PricePerHour []float64   `json:"price_per_hour"`
+	Description  []string    `json:"description"`
+	ImageURL     []string    `json:"image_url"`
+	IsAvailable  []bool      `json:"is_available"`
+	OwnerID      []int       `json:"owner_id"`
+	CreatedAt    []time.Time `json:"created_at"`
+	UpdatedAt    []time.Time `json:"updated_at"`
+}
+
+// ToSolrDocument convierte un SolrDocumentRaw a SolrDocument
+func (raw *SolrDocumentRaw) ToSolrDocument() *SolrDocument {
+	doc := &SolrDocument{
+		ID: raw.ID,
+	}
+
+	if len(raw.Name) > 0 {
+		doc.Name = raw.Name[0]
+	}
+	if len(raw.SportType) > 0 {
+		doc.SportType = raw.SportType[0]
+	}
+	if len(raw.Location) > 0 {
+		doc.Location = raw.Location[0]
+	}
+	if len(raw.Address) > 0 {
+		doc.Address = raw.Address[0]
+	}
+	if len(raw.PricePerHour) > 0 {
+		doc.PricePerHour = raw.PricePerHour[0]
+	}
+	if len(raw.Description) > 0 {
+		doc.Description = raw.Description[0]
+	}
+	if len(raw.ImageURL) > 0 {
+		doc.ImageURL = raw.ImageURL[0]
+	}
+	if len(raw.IsAvailable) > 0 {
+		doc.IsAvailable = raw.IsAvailable[0]
+	}
+	if len(raw.OwnerID) > 0 {
+		doc.OwnerID = raw.OwnerID[0]
+	}
+	if len(raw.CreatedAt) > 0 {
+		doc.CreatedAt = raw.CreatedAt[0]
+	}
+	if len(raw.UpdatedAt) > 0 {
+		doc.UpdatedAt = raw.UpdatedAt[0]
+	}
+
+	return doc
+}
+
 type SolrResponse struct {
 	Response struct {
-		NumFound int            `json:"numFound"`
-		Start    int            `json:"start"`
-		Docs     []SolrDocument `json:"docs"`
+		NumFound int               `json:"numFound"`
+		Start    int               `json:"start"`
+		Docs     []SolrDocumentRaw `json:"docs"`
 	} `json:"response"`
 }
 
@@ -47,11 +107,7 @@ type SolrUpdateResponse struct {
 }
 
 // NewClient crea un nuevo cliente de SolR
-func NewClient() *Client {
-	host := getEnv("SOLR_HOST", "localhost")
-	port := getEnv("SOLR_PORT", "8983")
-	core := getEnv("SOLR_CORE", "courts")
-
+func NewClient(host, port, core string) *Client {
 	return &Client{
 		baseURL: fmt.Sprintf("http://%s:%s/solr/%s", host, port, core),
 		core:    core,
@@ -143,6 +199,11 @@ func (c *Client) setupSchema() error {
 	return nil
 }
 
+// ConfigureSchema configura el schema de SolR (alias público de setupSchema)
+func (c *Client) ConfigureSchema() error {
+	return c.setupSchema()
+}
+
 // IndexDocument indexa un documento en SolR
 func (c *Client) IndexDocument(doc SolrDocument) error {
 	updateURL := fmt.Sprintf("%s/update?commit=true", c.baseURL)
@@ -228,7 +289,7 @@ func (c *Client) Search(query string, filters map[string]string, sort []string, 
 	}
 
 	// Construir sort
-	sortStr := "created_at desc"
+	sortStr := "id asc"
 	if len(sort) > 0 {
 		sortStr = ""
 		for i, s := range sort {
@@ -239,36 +300,67 @@ func (c *Client) Search(query string, filters map[string]string, sort []string, 
 		}
 	}
 
-	// Construir URL con parámetros
-	fqStr := joinStrings(fq, " AND ")
+	// Usar url.Values para codificar correctamente los parámetros
+	params := make(map[string][]string)
+	params["q"] = []string{q}
+	params["sort"] = []string{sortStr}
+	params["start"] = []string{fmt.Sprintf("%d", (page-1)*limit)}
+	params["rows"] = []string{fmt.Sprintf("%d", limit)}
+	params["wt"] = []string{"json"}
 
-	params := fmt.Sprintf("?q=%s&sort=%s&start=%d&rows=%d&wt=json",
-		q,
-		sortStr,
-		(page-1)*limit,
-		limit)
-
-	if fqStr != "" {
-		params += "&fq=" + fqStr
+	// Agregar filtros si existen
+	if len(fq) > 0 {
+		for _, filter := range fq {
+			params["fq"] = append(params["fq"], filter)
+		}
 	}
 
-	req, err := http.NewRequest("GET", searchURL+params, nil)
+	// Construir URL completa con parámetros codificados
+	finalURL := searchURL + "?" + encodeParams(params)
+
+	req, err := http.NewRequest("GET", finalURL, nil)
 	if err != nil {
 		return nil, err
 	}
 
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("error realizando petición a Solr: %w", err)
 	}
 	defer resp.Body.Close()
 
+	// Leer el cuerpo completo para poder mostrarlo en caso de error
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("error leyendo respuesta de Solr: %w", err)
+	}
+
+	// Verificar código de estado
+	if resp.StatusCode != 200 {
+		log.Printf("Error en Solr (status %d): %s", resp.StatusCode, string(body))
+		return nil, fmt.Errorf("Solr devolvió código %d: %s", resp.StatusCode, string(body[:min(200, len(body))]))
+	}
+
 	var solrResp SolrResponse
-	if err := json.NewDecoder(resp.Body).Decode(&solrResp); err != nil {
-		return nil, err
+	if err := json.Unmarshal(body, &solrResp); err != nil {
+		log.Printf("Error decodificando JSON de Solr. Respuesta: %s", string(body[:min(500, len(body))]))
+		return nil, fmt.Errorf("error decodificando respuesta JSON de Solr: %w", err)
 	}
 
 	return &solrResp, nil
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+// encodeParams codifica correctamente los parámetros de URL
+func encodeParams(params map[string][]string) string {
+	values := url.Values(params)
+	return values.Encode()
 }
 
 func joinStrings(strs []string, sep string) string {

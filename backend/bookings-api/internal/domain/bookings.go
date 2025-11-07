@@ -4,17 +4,23 @@ import "time"
 
 // Booking representa una reserva en el sistema
 type Booking struct {
-	ID           string    `json:"id" bson:"_id,omitempty"`
-	CourtID      string    `json:"court_id" bson:"court_id"`
-	UserID       int       `json:"user_id" bson:"user_id"`
-	StartTime    time.Time `json:"start_time" bson:"start_time"`
-	EndTime      time.Time `json:"end_time" bson:"end_time"`
-	Date         time.Time `json:"date" bson:"date"`
-	TotalPrice   float64   `json:"total_price" bson:"total_price"`
-	Status       string    `json:"status" bson:"status"` // "pending", "confirmed", "cancelled"
-	OwnerID      int       `json:"owner_id" bson:"owner_id"` // ID del dueño de la cancha
-	CreatedAt    time.Time `json:"created_at" bson:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at" bson:"updated_at"`
+	ID         string    `json:"id" bson:"_id,omitempty"`
+	CourtID    string    `json:"court_id" bson:"court_id"`
+	UserID     int       `json:"user_id" bson:"user_id"`
+	StartTime  time.Time `json:"start_time" bson:"start_time"`
+	EndTime    time.Time `json:"end_time" bson:"end_time"`
+	Date       time.Time `json:"date" bson:"date"`
+	TotalPrice float64   `json:"total_price" bson:"total_price"`
+	Status     string    `json:"status" bson:"status"`     // "pending", "confirmed", "cancelled"
+	OwnerID    int       `json:"owner_id" bson:"owner_id"` // ID del dueño de la cancha
+	CreatedAt  time.Time `json:"created_at" bson:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at" bson:"updated_at"`
+
+	// Propuesta de modificación (solicitada por el usuario, aprobada por admin)
+	Pending          bool       `json:"pending" bson:"pending"`
+	PendingStartTime *time.Time `json:"pending_start_time,omitempty" bson:"pending_start_time,omitempty"`
+	PendingEndTime   *time.Time `json:"pending_end_time,omitempty" bson:"pending_end_time,omitempty"`
+	PendingStatus    *string    `json:"pending_status,omitempty" bson:"pending_status,omitempty"`
 }
 
 // CreateBookingRequest representa la solicitud para crear una reserva
@@ -35,6 +41,11 @@ type UpdateBookingRequest struct {
 	TotalPrice *float64   `json:"total_price,omitempty"`
 }
 
+// AdminActionRequest representa acciones administrativas
+type AdminActionRequest struct {
+	Action string `json:"action"` // "approve" | "reject"
+}
+
 // BookingRepository define la interfaz para el repositorio de reservas
 type BookingRepository interface {
 	Create(booking *Booking) error
@@ -42,6 +53,7 @@ type BookingRepository interface {
 	Update(id string, booking *Booking) error
 	Delete(id string) error
 	GetAll() ([]*Booking, error)
+	GetByUserID(userID int) ([]*Booking, error)
 }
 
 // BookingService define la interfaz para el servicio de reservas
@@ -51,5 +63,8 @@ type BookingService interface {
 	UpdateBooking(id string, req *UpdateBookingRequest, userID int, isAdmin bool) (*Booking, error)
 	DeleteBooking(id string, userID int, isAdmin bool) error
 	GetAllBookings() ([]*Booking, error)
+	GetUserBookings(userID int) ([]*Booking, error)
+	// Nuevo flujo de aprobación
+	RequestChange(id string, userID int, start *time.Time, end *time.Time) (*Booking, error)
+	AdminAction(id string, adminID int, action string) (*Booking, error)
 }
-

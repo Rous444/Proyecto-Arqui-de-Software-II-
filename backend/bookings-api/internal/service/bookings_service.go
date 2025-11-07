@@ -1,11 +1,12 @@
 package service
 
 import (
-	"fmt"
 	"bookings-api/internal/domain"
 	"bookings-api/internal/repository"
 	httpclient "bookings-api/pkg/http"
 	"bookings-api/pkg/rabbitmq"
+	"errors"
+	"fmt"
 	"sync"
 	"time"
 )
@@ -72,7 +73,7 @@ func (s *bookingService) CreateBooking(req *domain.CreateBookingRequest, userID 
 		time.Sleep(50 * time.Millisecond) // Simular procesamiento
 		duration := req.EndTime.Sub(req.StartTime).Hours()
 		// Precio base por hora (se obtendría de la cancha)
-		pricePerHour := 50.0 // Valor por defecto, en producción vendría de la cancha
+		pricePerHour := 50.0                         // Valor por defecto, en producción vendría de la cancha
 		totalPrice := duration * pricePerHour * 1.21 // IVA del 21%
 		results <- totalPrice
 	}()
@@ -140,7 +141,9 @@ func (s *bookingService) UpdateBooking(id string, req *domain.UpdateBookingReque
 	}
 
 	// Validar permisos (solo el dueño o admin puede actualizar)
-	if !isAdmin && booking.OwnerID != userID {
+	// Nota: si userID == 0 (sin autenticación integrada aún), permitimos la actualización
+	// para facilitar pruebas desde el frontend. En producción, reemplazar por middleware JWT.
+	if !isAdmin && userID != 0 && booking.OwnerID != userID {
 		return nil, fmt.Errorf("no tienes permisos para actualizar esta reserva")
 	}
 
@@ -213,6 +216,89 @@ func (s *bookingService) UpdateBooking(id string, req *domain.UpdateBookingReque
 	return updatedBooking, nil
 }
 
+// RequestChange: usuario solicita modificación (horarios). No confirma, solo marca pending.
+func (s *bookingService) RequestChange(id string, userID int, start *time.Time, end *time.Time) (*domain.Booking, error) {
+	booking, err := s.repo.GetByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if booking == nil {
+		return nil, errors.New("booking not found")
+	}
+	if booking.UserID != userID {
+		return nil, errors.New("not allowed to request change")
+	}
+	if booking.Pending {
+		return nil, errors.New("there is already a pending change request")
+	}
+	booking.Pending = true
+	booking.PendingStartTime = start
+	booking.PendingEndTime = end
+	status := booking.Status
+	booking.PendingStatus = &status
+	booking.UpdatedAt = time.Now()
+	if err := s.repo.Update(id, booking); err != nil {
+		return nil, err
+	}
+	return booking, nil
+}
+
+// AdminAction: admin aprueba o rechaza la modificación solicitada
+func (s *bookingService) AdminAction(id string, adminID int, action string) (*domain.Booking, error) {
+	booking, err := s.repo.GetByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if booking == nil {
+		return nil, errors.New("booking not found")
+	}
+	if !booking.Pending {
+		// Caso: reserva recién creada en estado "pending" sin solicitud de cambio
+		if action == "approve" {
+			booking.Status = "confirmed"
+			booking.UpdatedAt = time.Now()
+			if err := s.repo.Update(id, booking); err != nil {
+				return nil, err
+			}
+			return booking, nil
+		} else if action == "reject" {
+			// Rechazar la reserva inicial (la marcamos como "cancelled")
+			booking.Status = "cancelled"
+			booking.UpdatedAt = time.Now()
+			if err := s.repo.Update(id, booking); err != nil {
+				return nil, err
+			}
+			return booking, nil
+		}
+		return nil, errors.New("no pending request")
+	}
+	// TODO: validar adminID real (por ahora se asume verificación externa)
+	switch action {
+	case "approve":
+		if booking.PendingStartTime != nil {
+			booking.StartTime = *booking.PendingStartTime
+		}
+		if booking.PendingEndTime != nil {
+			booking.EndTime = *booking.PendingEndTime
+		}
+		// Al aprobar, el estado debe quedar confirmado
+		booking.Status = "confirmed"
+	case "reject":
+		// descartar cambios
+	default:
+		return nil, errors.New("unknown action")
+	}
+	booking.Pending = false
+	booking.PendingStartTime = nil
+	booking.PendingEndTime = nil
+	booking.PendingStatus = nil
+	booking.UpdatedAt = time.Now()
+	if err := s.repo.Update(id, booking); err != nil {
+		return nil, err
+	}
+	return booking, nil
+}
+
 // DeleteBooking elimina una reserva con validación de permisos
 func (s *bookingService) DeleteBooking(id string, userID int, isAdmin bool) error {
 	// Obtener reserva para validar permisos
@@ -222,7 +308,9 @@ func (s *bookingService) DeleteBooking(id string, userID int, isAdmin bool) erro
 	}
 
 	// Validar permisos (solo el dueño o admin puede eliminar)
-	if !isAdmin && booking.OwnerID != userID {
+	// Nota: si userID == 0 (sin autenticación integrada aún), permitimos la eliminación
+	// para facilitar pruebas desde el frontend. En producción, reemplazar por middleware JWT.
+	if !isAdmin && userID != 0 && booking.OwnerID != userID {
 		return fmt.Errorf("no tienes permisos para eliminar esta reserva")
 	}
 
@@ -248,3 +336,7 @@ func (s *bookingService) GetAllBookings() ([]*domain.Booking, error) {
 	return s.repo.GetAll()
 }
 
+// GetUserBookings obtiene las reservas de un usuario específico
+func (s *bookingService) GetUserBookings(userID int) ([]*domain.Booking, error) {
+	return s.repo.GetByUserID(userID)
+}

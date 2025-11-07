@@ -31,15 +31,16 @@ func main() {
 
 	// Configurar rutas
 	router := mux.NewRouter()
-	
+
 	// Aplicar CORS a todas las rutas
 	router.Use(middleware.CORSMiddleware)
-	
+
 	apiRouter := router.PathPrefix("/api").Subrouter()
 
 	// Rutas públicas (sin autenticación)
 	apiRouter.HandleFunc("/users/login", userController.Login).Methods("POST", "OPTIONS")
-	apiRouter.HandleFunc("/users", userController.CreateUser).Methods("POST", "OPTIONS") // Registro público
+	apiRouter.HandleFunc("/users", userController.CreateUser).Methods("POST", "OPTIONS")                // Registro público
+	apiRouter.HandleFunc("/users/{id}/validate", userController.ValidateUser).Methods("GET", "OPTIONS") // Validación para microservicios
 
 	// Rutas protegidas que requieren solo autenticación
 	protectedRouter := apiRouter.PathPrefix("").Subrouter()
@@ -91,4 +92,3 @@ func healthCheck(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{"status": "ok", "service": "users-api"})
 }
-

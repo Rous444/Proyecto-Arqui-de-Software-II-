@@ -154,6 +154,29 @@ func (c *UserController) GetMe(w http.ResponseWriter, r *http.Request) {
 	respondWithJSON(w, http.StatusOK, me)
 }
 
+// ValidateUser endpoint simple para validar si un usuario existe (para uso entre microservicios)
+// GET /api/users/{id}/validate
+func (c *UserController) ValidateUser(w http.ResponseWriter, r *http.Request) {
+	vars := mux.Vars(r)
+	id, err := strconv.Atoi(vars["id"])
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, "ID de usuario inválido")
+		return
+	}
+
+	user, err := c.service.GetUserByID(id)
+	if err != nil {
+		respondWithError(w, http.StatusNotFound, "Usuario no encontrado")
+		return
+	}
+
+	// Solo devolver confirmación de existencia con datos mínimos
+	respondWithJSON(w, http.StatusOK, map[string]interface{}{
+		"exists": true,
+		"id":     user.ID,
+	})
+}
+
 // Helper functions
 
 // respondWithError envía una respuesta de error en formato JSON

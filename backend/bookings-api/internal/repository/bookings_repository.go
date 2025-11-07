@@ -1,9 +1,9 @@
 package repository
 
 import (
-	"context"
 	"bookings-api/internal/domain"
 	"bookings-api/pkg/db"
+	"context"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -80,15 +80,19 @@ func (r *bookingRepository) Update(id string, booking *domain.Booking) error {
 
 	update := bson.M{
 		"$set": bson.M{
-			"court_id":    booking.CourtID,
-			"user_id":     booking.UserID,
-			"start_time":  booking.StartTime,
-			"end_time":    booking.EndTime,
-			"date":        booking.Date,
-			"total_price": booking.TotalPrice,
-			"status":      booking.Status,
-			"owner_id":    booking.OwnerID,
-			"updated_at":  booking.UpdatedAt,
+			"court_id":           booking.CourtID,
+			"user_id":            booking.UserID,
+			"start_time":         booking.StartTime,
+			"end_time":           booking.EndTime,
+			"date":               booking.Date,
+			"total_price":        booking.TotalPrice,
+			"status":             booking.Status,
+			"owner_id":           booking.OwnerID,
+			"pending":            booking.Pending,
+			"pending_start_time": booking.PendingStartTime,
+			"pending_end_time":   booking.PendingEndTime,
+			"pending_status":     booking.PendingStatus,
+			"updated_at":         booking.UpdatedAt,
 		},
 	}
 
@@ -146,3 +150,27 @@ func (r *bookingRepository) GetAll() ([]*domain.Booking, error) {
 	return bookings, nil
 }
 
+// GetByUserID obtiene las reservas de un usuario específico
+func (r *bookingRepository) GetByUserID(userID int) ([]*domain.Booking, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	opts := options.Find().SetSort(bson.D{{Key: "created_at", Value: -1}})
+	cursor, err := r.collection.Find(ctx, bson.M{"user_id": userID}, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer cursor.Close(ctx)
+
+	var bookings []*domain.Booking
+	if err = cursor.All(ctx, &bookings); err != nil {
+		return nil, err
+	}
+
+	// Asegurar que siempre devolvemos un slice, nunca nil
+	if bookings == nil {
+		bookings = []*domain.Booking{}
+	}
+
+	return bookings, nil
+}

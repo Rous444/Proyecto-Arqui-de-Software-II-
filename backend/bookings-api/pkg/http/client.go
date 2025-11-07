@@ -26,7 +26,7 @@ func NewClient() *Client {
 
 // ValidateUserExists valida que un usuario existe llamando al endpoint de users-api
 func (c *Client) ValidateUserExists(userID int) error {
-	url := fmt.Sprintf("%s/api/users/%d", c.baseURL, userID)
+	url := fmt.Sprintf("%s/api/users/%d/validate", c.baseURL, userID)
 
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
@@ -52,9 +52,14 @@ func (c *Client) ValidateUserExists(userID int) error {
 	}
 
 	// Verificar que la respuesta contiene un usuario válido
-	var user map[string]interface{}
-	if err := json.NewDecoder(resp.Body).Decode(&user); err != nil {
+	var result map[string]interface{}
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return fmt.Errorf("error decodificando respuesta: %w", err)
+	}
+
+	exists, ok := result["exists"].(bool)
+	if !ok || !exists {
+		return fmt.Errorf("usuario con ID %d no encontrado", userID)
 	}
 
 	return nil
@@ -67,4 +72,3 @@ func getEnv(key, defaultValue string) string {
 	}
 	return defaultValue
 }
-

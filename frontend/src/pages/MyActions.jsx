@@ -1,27 +1,61 @@
 //reservas del usuario
 import { useEffect, useState } from "react";
-import { getUserBookings } from "@/api/bookings";
+import { getUserBookings, requestChangeBooking } from "@/api/bookings";
+import { me } from "@/api/users";
 import { Link } from "react-router-dom";
 
 export default function MyActions() {
   const [reservations, setReservations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [busyId, setBusyId] = useState(null);
+  const [currentUser, setCurrentUser] = useState(null);
 
   useEffect(() => {
     const fetchReservations = async () => {
       try {
         setLoading(true);
-        const data = await getUserBookings();
+        // Obtener usuario actual
+        const user = await me();
+        setCurrentUser(user);
+        
+        // Obtener solo las reservas del usuario actual
+        // Asegurarnos de que user.id existe
+        if (!user || !user.id) {
+          setError("No se pudo obtener el ID del usuario");
+          setLoading(false);
+          return;
+        }
+        
+        const data = await getUserBookings(user.id);
         setReservations(Array.isArray(data) ? data : data?.items || []);
       } catch (err) {
-        setError(err?.response?.data?.error ?? "Error al cargar reservas");
+        console.error("Error cargando reservas:", err);
+        setError(err?.response?.data?.error ?? err?.message ?? "Error al cargar reservas");
       } finally {
         setLoading(false);
       }
     };
     fetchReservations();
   }, []);
+
+  const onRequestChange = async (id) => {
+    try {
+      setBusyId(id);
+      // Por ahora enviamos mismos horarios (UI para elegir nuevos horarios pendiente)
+      const target = reservations.find(r => r.id === id);
+      await requestChangeBooking(id, {
+        user_id: target.user_id,
+        start_time: target.start_time,
+        end_time: target.end_time
+      });
+      setReservations(prev => prev.map(r => r.id === id ? { ...r, pending: true } : r));
+    } catch (err) {
+      setError(err?.response?.data?.error ?? "Error al solicitar cambio");
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   if (loading)
     return (
@@ -70,6 +104,19 @@ export default function MyActions() {
                 <p style={{ margin: "4px 0" }}>
                   <strong>Estado:</strong> {reservation.status}
                 </p>
+              )}
+              {reservation.status === "pending" && !reservation.pending && (
+                <button
+                  className="btn"
+                  onClick={() => onRequestChange(reservation.id)}
+                  disabled={!!busyId}
+                  style={{ marginRight: 8 }}
+                >
+                  {busyId === reservation.id ? "Enviando…" : "Solicitar cambio"}
+                </button>
+              )}
+              {reservation.pending && (
+                <p style={{ margin: "4px 0", color: '#1d5af2' }}>Cambio solicitado, esperando aprobación del admin.</p>
               )}
               {reservation.court && (
                 <p style={{ margin: "4px 0" }}>

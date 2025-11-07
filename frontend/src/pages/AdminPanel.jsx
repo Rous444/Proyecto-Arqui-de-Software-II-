@@ -4,6 +4,8 @@ import {
   getAllBookings,
   updateBooking,
   deleteBooking,
+  approveBooking,
+  rejectBooking,
 } from "@/api/bookings";
 import { me } from "@/api/users";
 import { Link } from "react-router-dom";
@@ -77,6 +79,24 @@ export default function AdminPanel() {
       await fetchReservations();
     } catch (err) {
       alert(err?.response?.data?.error ?? "Error al actualizar reserva");
+    }
+  };
+
+  const handleApprove = async (id) => {
+    try {
+      await approveBooking(id);
+      await fetchReservations();
+    } catch (err) {
+      alert(err?.response?.data?.error ?? "Error al aprobar reserva");
+    }
+  };
+
+  const handleReject = async (id) => {
+    try {
+      await rejectBooking(id);
+      await fetchReservations();
+    } catch (err) {
+      alert(err?.response?.data?.error ?? "Error al rechazar reserva");
     }
   };
 
@@ -198,6 +218,27 @@ export default function AdminPanel() {
                     <p style={{ margin: "4px 0" }}>
                       <strong>Estado:</strong> {reservation.status}
                     </p>
+                  )}
+                  {reservation.status === "pending" && (
+                    <div style={{ margin: '8px 0' }}>
+                      {reservation.pending ? (
+                        <p style={{ margin: '4px 0', color: '#1d5af2' }}>Solicitud de cambio pendiente.</p>
+                      ) : (
+                        <p style={{ margin: '4px 0' }}>Reserva pendiente de aprobación.</p>
+                      )}
+                      <button
+                        onClick={() => handleApprove(reservation.id)}
+                        style={{ marginRight: 8, background: '#1d5af2', color: '#fff' }}
+                      >
+                        Aprobar
+                      </button>
+                      <button
+                        onClick={() => handleReject(reservation.id)}
+                        style={{ background: '#eee', color: '#333' }}
+                      >
+                        Rechazar
+                      </button>
+                    </div>
                   )}
                   {reservation.court && (
                     <p style={{ margin: "4px 0" }}>

@@ -1,10 +1,12 @@
 package controllers
 
 import (
-	"encoding/json"
-	"net/http"
 	"bookings-api/internal/domain"
 	"bookings-api/internal/service"
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/gorilla/mux"
 )
@@ -92,6 +94,56 @@ func (c *BookingController) UpdateBooking(w http.ResponseWriter, r *http.Request
 	respondWithJSON(w, http.StatusOK, booking)
 }
 
+// RequestChange maneja la solicitud de modificación de una reserva (usuario)
+// POST /api/bookings/{id}/action/request-change
+func (c *BookingController) RequestChange(w http.ResponseWriter, r *http.Request) {
+	vars := mux.Vars(r)
+	id := vars["id"]
+	if id == "" {
+		respondWithError(w, http.StatusBadRequest, "ID de reserva inválido")
+		return
+	}
+	type body struct {
+		UserID    int        `json:"user_id"`
+		StartTime *time.Time `json:"start_time,omitempty"`
+		EndTime   *time.Time `json:"end_time,omitempty"`
+	}
+	var b body
+	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+		respondWithError(w, http.StatusBadRequest, "Formato de solicitud inválido")
+		return
+	}
+	booking, err := c.service.RequestChange(id, b.UserID, b.StartTime, b.EndTime)
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	respondWithJSON(w, http.StatusOK, booking)
+}
+
+// AdminAction maneja approve/reject de una solicitud pendiente
+// POST /api/bookings/{id}/action/admin
+func (c *BookingController) AdminAction(w http.ResponseWriter, r *http.Request) {
+	vars := mux.Vars(r)
+	id := vars["id"]
+	if id == "" {
+		respondWithError(w, http.StatusBadRequest, "ID de reserva inválido")
+		return
+	}
+	var req domain.AdminActionRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		respondWithError(w, http.StatusBadRequest, "Formato de solicitud inválido")
+		return
+	}
+	adminID := 0 // TODO: obtener de JWT
+	booking, err := c.service.AdminAction(id, adminID, req.Action)
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	respondWithJSON(w, http.StatusOK, booking)
+}
+
 // DeleteBooking maneja la eliminación de una reserva
 // DELETE /api/bookings/{id}
 func (c *BookingController) DeleteBooking(w http.ResponseWriter, r *http.Request) {
@@ -119,6 +171,27 @@ func (c *BookingController) DeleteBooking(w http.ResponseWriter, r *http.Request
 // GetAllBookings maneja la obtención de todas las reservas
 // GET /api/bookings
 func (c *BookingController) GetAllBookings(w http.ResponseWriter, r *http.Request) {
+	// Verificar si se solicita filtro por usuario
+	userIDParam := r.URL.Query().Get("user_id")
+
+	if userIDParam != "" {
+		// Parsear user_id
+		userID, err := strconv.Atoi(userIDParam)
+		if err != nil {
+			respondWithError(w, http.StatusBadRequest, "user_id inválido")
+			return
+		}
+
+		bookings, err := c.service.GetUserBookings(userID)
+		if err != nil {
+			respondWithError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		respondWithJSON(w, http.StatusOK, bookings)
+		return
+	}
+
+	// Sin filtro: devolver todas las reservas
 	bookings, err := c.service.GetAllBookings()
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, err.Error())
@@ -148,4 +221,3 @@ func respondWithJSON(w http.ResponseWriter, code int, payload interface{}) {
 	w.WriteHeader(code)
 	w.Write(response)
 }
-

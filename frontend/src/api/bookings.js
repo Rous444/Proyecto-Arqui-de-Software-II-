@@ -34,9 +34,10 @@ export const getBooking = (id) => {
   return bookingsApi.get(url).then((r) => r.data);
 };
 
-export const getUserBookings = () => {
+export const getUserBookings = (userId) => {
   const url = isFullUrl(p) ? "" : p;
-  return bookingsApi.get(url).then((r) => r.data);
+  const params = userId ? { params: { user_id: userId } } : {};
+  return bookingsApi.get(url, params).then((r) => r.data);
 };
 
 export const getAllBookings = () => {
@@ -52,5 +53,21 @@ export const updateBooking = (id, payload) => {
 export const deleteBooking = (id) => {
   const url = isFullUrl(p) ? `/${id}` : `${p}/${id}`;
   return bookingsApi.delete(url).then((r) => r.data);
+};
+
+// Flujo aprobación admin
+export const approveBooking = (id) => {
+  const url = isFullUrl(p) ? `/${id}/action/admin` : `${p}/${id}/action/admin`;
+  return bookingsApi.post(url, { action: "approve" }).then((r) => r.data);
+};
+
+export const rejectBooking = (id) => {
+  const url = isFullUrl(p) ? `/${id}/action/admin` : `${p}/${id}/action/admin`;
+  return bookingsApi.post(url, { action: "reject" }).then((r) => r.data);
+};
+
+export const requestChangeBooking = (id, payload) => {
+  const url = isFullUrl(p) ? `/${id}/action/request-change` : `${p}/${id}/action/request-change`;
+  return bookingsApi.post(url, payload).then((r) => r.data);
 };
 

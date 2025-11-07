@@ -47,7 +47,7 @@ func (r *searchRepository) Search(filters *domain.SearchRequest) ([]*domain.Cour
 	}
 
 	// Construir ordenamiento
-	sort := []string{"created_at desc"} // Por defecto
+	sort := []string{"id asc"} // Por defecto
 	if len(filters.Sort) > 0 {
 		sort = filters.Sort
 	}
@@ -70,7 +70,8 @@ func (r *searchRepository) Search(filters *domain.SearchRequest) ([]*domain.Cour
 
 	// Convertir documentos de SolR a Court
 	courts := make([]*domain.Court, 0, len(solrResp.Response.Docs))
-	for _, doc := range solrResp.Response.Docs {
+	for _, rawDoc := range solrResp.Response.Docs {
+		doc := rawDoc.ToSolrDocument()
 		id, _ := strconv.Atoi(doc.ID)
 		court := &domain.Court{
 			ID:           id,
@@ -141,7 +142,8 @@ func (r *searchRepository) GetByID(id int) (*domain.Court, error) {
 		return nil, nil
 	}
 
-	doc := solrResp.Response.Docs[0]
+	rawDoc := solrResp.Response.Docs[0]
+	doc := rawDoc.ToSolrDocument()
 	courtID, _ := strconv.Atoi(doc.ID)
 	return &domain.Court{
 		ID:           courtID,
