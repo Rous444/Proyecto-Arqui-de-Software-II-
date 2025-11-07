@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"users-api/internal/domain"
 	"users-api/internal/service"
+	"users-api/pkg/middleware"
 
 	"github.com/gorilla/mux"
 )
@@ -132,6 +133,25 @@ func (c *UserController) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	respondWithJSON(w, http.StatusOK, response)
+}
+
+// GetMe maneja la obtención del usuario actual autenticado
+// GET /api/users/me
+func (c *UserController) GetMe(w http.ResponseWriter, r *http.Request) {
+	// Obtener userID del contexto (establecido por AuthMiddleware)
+	user, ok := r.Context().Value(middleware.UserContextKey).(*domain.User)
+	if !ok || user == nil {
+		respondWithError(w, http.StatusUnauthorized, "Usuario no autenticado")
+		return
+	}
+
+	me, err := c.service.GetMe(user.ID)
+	if err != nil {
+		respondWithError(w, http.StatusNotFound, err.Error())
+		return
+	}
+
+	respondWithJSON(w, http.StatusOK, me)
 }
 
 // Helper functions

@@ -1,10 +1,10 @@
 //CRUD de canchas (owner)
 import { useEffect, useState } from "react";
 import {
-  getAllReservations,
-  updateReservation,
-  deleteReservation,
-} from "@/api/courts";
+  getAllBookings,
+  updateBooking,
+  deleteBooking,
+} from "@/api/bookings";
 import { me } from "@/api/users";
 import { Link } from "react-router-dom";
 
@@ -42,7 +42,7 @@ export default function AdminPanel() {
   const fetchReservations = async () => {
     try {
       setLoading(true);
-      const data = await getAllReservations();
+      const data = await getAllBookings();
       setReservations(Array.isArray(data) ? data : data?.items || []);
       setError(null);
     } catch (err) {
@@ -54,16 +54,25 @@ export default function AdminPanel() {
 
   const handleEdit = (reservation) => {
     setEditingId(reservation.id);
+    const startDate = new Date(reservation.start_time);
+    const endDate = new Date(reservation.end_time);
     setEditForm({
-      date: reservation.date,
-      start_time: reservation.start_time,
-      end_time: reservation.end_time,
+      date: startDate.toISOString().split('T')[0],
+      start_time: startDate.toTimeString().slice(0, 5),
+      end_time: endDate.toTimeString().slice(0, 5),
     });
   };
 
   const handleUpdate = async (id) => {
     try {
-      await updateReservation(id, editForm);
+      // Convertir fechas al formato ISO esperado por el backend
+      const startDateTime = new Date(`${editForm.date}T${editForm.start_time}`);
+      const endDateTime = new Date(`${editForm.date}T${editForm.end_time}`);
+      
+      await updateBooking(id, {
+        start_time: startDateTime.toISOString(),
+        end_time: endDateTime.toISOString(),
+      });
       setEditingId(null);
       await fetchReservations();
     } catch (err) {
@@ -74,7 +83,7 @@ export default function AdminPanel() {
   const handleDelete = async (id) => {
     if (!confirm("¿Estás seguro de eliminar esta reserva?")) return;
     try {
-      await deleteReservation(id);
+      await deleteBooking(id);
       await fetchReservations();
     } catch (err) {
       alert(err?.response?.data?.error ?? "Error al eliminar reserva");
@@ -179,12 +188,17 @@ export default function AdminPanel() {
                       `Usuario #${reservation.user_id}`}
                   </p>
                   <p style={{ margin: "4px 0" }}>
-                    <strong>Fecha:</strong> {reservation.date}
+                    <strong>Fecha:</strong> {new Date(reservation.date).toLocaleDateString()}
                   </p>
                   <p style={{ margin: "4px 0" }}>
-                    <strong>Horario:</strong> {reservation.start_time} -{" "}
-                    {reservation.end_time}
+                    <strong>Horario:</strong> {new Date(reservation.start_time).toLocaleTimeString()} -{" "}
+                    {new Date(reservation.end_time).toLocaleTimeString()}
                   </p>
+                  {reservation.status && (
+                    <p style={{ margin: "4px 0" }}>
+                      <strong>Estado:</strong> {reservation.status}
+                    </p>
+                  )}
                   {reservation.court && (
                     <p style={{ margin: "4px 0" }}>
                       {reservation.court.city} · {reservation.court.sport}
@@ -213,3 +227,4 @@ export default function AdminPanel() {
     </main>
   );
 }
+

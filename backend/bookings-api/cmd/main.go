@@ -3,6 +3,7 @@
 import (
 	"bookings-api/internal/controllers"
 	"bookings-api/pkg/db"
+	"bookings-api/pkg/middleware"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -22,13 +23,17 @@ func main() {
 	bookingController := controllers.NewBookingController()
 
 	router := mux.NewRouter()
+	
+	// Aplicar CORS a todas las rutas
+	router.Use(middleware.CORSMiddleware)
+	
 	apiRouter := router.PathPrefix("/api").Subrouter()
 
-	apiRouter.HandleFunc("/bookings", bookingController.CreateBooking).Methods("POST")
-	apiRouter.HandleFunc("/bookings", bookingController.GetAllBookings).Methods("GET")
-	apiRouter.HandleFunc("/bookings/{id}", bookingController.GetBooking).Methods("GET")
-	apiRouter.HandleFunc("/bookings/{id}", bookingController.UpdateBooking).Methods("PUT")
-	apiRouter.HandleFunc("/bookings/{id}", bookingController.DeleteBooking).Methods("DELETE")
+	apiRouter.HandleFunc("/bookings", bookingController.CreateBooking).Methods("POST", "OPTIONS")
+	apiRouter.HandleFunc("/bookings", bookingController.GetAllBookings).Methods("GET", "OPTIONS")
+	apiRouter.HandleFunc("/bookings/{id}", bookingController.GetBooking).Methods("GET", "OPTIONS")
+	apiRouter.HandleFunc("/bookings/{id}", bookingController.UpdateBooking).Methods("PUT", "OPTIONS")
+	apiRouter.HandleFunc("/bookings/{id}", bookingController.DeleteBooking).Methods("DELETE", "OPTIONS")
 
 	router.HandleFunc("/health", healthCheck).Methods("GET")
 

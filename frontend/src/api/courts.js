@@ -1,62 +1,61 @@
-import api, { MOCK_MODE } from "./http";
-import {
-  mockGetCourt,
-  mockAvailability,
-  mockReserve,
-  mockGetUserReservations,
-  mockGetAllReservations,
-  mockUpdateReservation,
-  mockDeleteReservation,
-} from "./mockApi";
+import api from "./http";
+import axios from "axios";
 
 const p = import.meta.env.VITE_COURTS_PREFIX || "/api/courts";
 
-export const getCourt = (id) => {
-  if (MOCK_MODE) {
-    return mockGetCourt(id);
+// Crear instancia de axios si el prefijo es una URL completa
+const isFullUrl = (url) => url.startsWith("http://") || url.startsWith("https://");
+const courtsApi = isFullUrl(p)
+  ? axios.create({
+      baseURL: p,
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+    })
+  : api;
+
+// Interceptor para agregar token
+courtsApi.interceptors.request.use((config) => {
+  const token = localStorage.getItem("jwt");
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
   }
-  return api.get(`${p}/${id}`).then((r) => r.data);
+  return config;
+});
+
+export const getCourt = (id) => {
+  const url = isFullUrl(p) ? `/${id}` : `${p}/${id}`;
+  return courtsApi.get(url).then((r) => r.data);
 };
 
 export const reserve = (payload) => {
-  if (MOCK_MODE) {
-    return mockReserve(payload);
-  }
-  return api.post(`${p}/reservations`, payload).then((r) => r.data);
+  const url = isFullUrl(p) ? "/reservations" : `${p}/reservations`;
+  return courtsApi.post(url, payload).then((r) => r.data);
 };
 
 export const availability = (id, body) => {
-  if (MOCK_MODE) {
-    return mockAvailability(id, body);
-  }
-  return api.post(`${p}/${id}/action/availability`, body).then((r) => r.data);
+  const url = isFullUrl(p) ? `/${id}/action/availability` : `${p}/${id}/action/availability`;
+  return courtsApi.post(url, body).then((r) => r.data);
 };
 
-// Reservations endpoints
+// Reservations endpoints (deprecated - usar bookings.js en su lugar)
 export const getUserReservations = () => {
-  if (MOCK_MODE) {
-    return mockGetUserReservations();
-  }
-  return api.get(`${p}/reservations`).then((r) => r.data);
+  const url = isFullUrl(p) ? "/reservations" : `${p}/reservations`;
+  return courtsApi.get(url).then((r) => r.data);
 };
 
 export const getAllReservations = () => {
-  if (MOCK_MODE) {
-    return mockGetAllReservations();
-  }
-  return api.get(`${p}/reservations/all`).then((r) => r.data);
+  const url = isFullUrl(p) ? "/reservations/all" : `${p}/reservations/all`;
+  return courtsApi.get(url).then((r) => r.data);
 };
 
 export const updateReservation = (id, payload) => {
-  if (MOCK_MODE) {
-    return mockUpdateReservation(id, payload);
-  }
-  return api.put(`${p}/reservations/${id}`, payload).then((r) => r.data);
+  const url = isFullUrl(p) ? `/reservations/${id}` : `${p}/reservations/${id}`;
+  return courtsApi.put(url, payload).then((r) => r.data);
 };
 
 export const deleteReservation = (id) => {
-  if (MOCK_MODE) {
-    return mockDeleteReservation(id);
-  }
-  return api.delete(`${p}/reservations/${id}`).then((r) => r.data);
+  const url = isFullUrl(p) ? `/reservations/${id}` : `${p}/reservations/${id}`;
+  return courtsApi.delete(url).then((r) => r.data);
 };

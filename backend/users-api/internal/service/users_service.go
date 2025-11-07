@@ -254,3 +254,8 @@ func (s *userService) Login(req *domain.LoginRequest) (*domain.LoginResponse, er
 		User:  *user,
 	}, nil
 }
+
+// GetMe obtiene el usuario actual basado en el ID del token
+func (s *userService) GetMe(userID int) (*domain.User, error) {
+	return s.GetUserByID(userID)
+}

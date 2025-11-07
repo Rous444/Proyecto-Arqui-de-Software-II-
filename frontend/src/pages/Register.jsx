@@ -4,7 +4,6 @@ import { useNavigate, Link } from "react-router-dom";
 
 export default function Register() {
   const [formData, setFormData] = useState({
-    username: "",
     email: "",
     name: "",
     lastname: "",
@@ -19,7 +18,14 @@ export default function Register() {
     setErr(null);
     setLoading(true);
     try {
-      await register(formData);
+      // Convertir lastname a last_name para que coincida con el backend
+      const userData = {
+        email: formData.email,
+        password: formData.password,
+        name: formData.name,
+        last_name: formData.lastname, // El backend espera last_name
+      };
+      await register(userData);
       nav("/login");
     } catch (e2) {
       setErr(e2?.response?.data?.error ?? "Error al registrar usuario");
@@ -39,13 +45,6 @@ export default function Register() {
     <main className="container">
       <h1>Registro</h1>
       <form onSubmit={onSubmit}>
-        <input
-          name="username"
-          placeholder="Usuario"
-          value={formData.username}
-          onChange={handleChange}
-          required
-        />
         <input
           name="email"
           type="email"

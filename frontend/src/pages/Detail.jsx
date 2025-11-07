@@ -1,7 +1,9 @@
 //detalle de cancha
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { useEffect, useState } from "react";
-import { getCourt, availability, reserve } from "@/api/courts";
+import { getCourt, availability } from "@/api/courts";
+import { createBooking } from "@/api/bookings";
+import { me } from "@/api/users";
 
 export default function Detail() {
   const { id } = useParams();
@@ -41,11 +43,24 @@ export default function Detail() {
     try {
       setReserving(true);
       setError(null);
-      await reserve({
+      // Obtener usuario actual
+      const user = await me();
+      if (!user || !user.id) {
+        setError("Debes estar autenticado para realizar una reserva");
+        return;
+      }
+      
+      // Convertir fechas al formato esperado por el backend
+      const dateTime = new Date(`${slot.date}T${slot.start}`);
+      const endDateTime = new Date(`${slot.date}T${slot.end}`);
+      
+      await createBooking({
         court_id: id,
-        date: slot.date,
-        start_time: slot.start,
-        end_time: slot.end,
+        user_id: user.id,
+        owner_id: user.id, // Por ahora usar el mismo userID, debería venir de la cancha
+        date: dateTime.toISOString(),
+        start_time: dateTime.toISOString(),
+        end_time: endDateTime.toISOString(),
       });
       nav("/congrats");
     } catch (err) {

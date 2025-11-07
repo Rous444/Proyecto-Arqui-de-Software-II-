@@ -2,7 +2,6 @@ import { Navigate } from "react-router-dom";
 import { useAuth } from "@/store/auth.jsx";
 import { useEffect, useState } from "react";
 import { me } from "@/api/users";
-import { MOCK_MODE } from "@/api/http";
 
 export default function ProtectedRoute({ children, adminOnly = false }) {
   const { jwt } = useAuth();
@@ -15,12 +14,6 @@ export default function ProtectedRoute({ children, adminOnly = false }) {
       return;
     }
     if (adminOnly) {
-      // En modo mock, verificar si el token contiene "admin"
-      if (MOCK_MODE) {
-        setIsAdmin(jwt.includes("admin"));
-        setLoading(false);
-        return;
-      }
       me()
         .then((user) =>
           setIsAdmin(user?.role === "admin" || user?.is_admin === true)

@@ -1,6 +1,6 @@
 //reservas del usuario
 import { useEffect, useState } from "react";
-import { getUserReservations } from "@/api/courts";
+import { getUserBookings } from "@/api/bookings";
 import { Link } from "react-router-dom";
 
 export default function MyActions() {
@@ -12,7 +12,7 @@ export default function MyActions() {
     const fetchReservations = async () => {
       try {
         setLoading(true);
-        const data = await getUserReservations();
+        const data = await getUserBookings();
         setReservations(Array.isArray(data) ? data : data?.items || []);
       } catch (err) {
         setError(err?.response?.data?.error ?? "Error al cargar reservas");
@@ -60,12 +60,17 @@ export default function MyActions() {
                 {reservation.court?.name || `Cancha #${reservation.court_id}`}
               </h3>
               <p style={{ margin: "4px 0" }}>
-                <strong>Fecha:</strong> {reservation.date}
+                <strong>Fecha:</strong> {new Date(reservation.date).toLocaleDateString()}
               </p>
               <p style={{ margin: "4px 0" }}>
-                <strong>Horario:</strong> {reservation.start_time} -{" "}
-                {reservation.end_time}
+                <strong>Horario:</strong> {new Date(reservation.start_time).toLocaleTimeString()} -{" "}
+                {new Date(reservation.end_time).toLocaleTimeString()}
               </p>
+              {reservation.status && (
+                <p style={{ margin: "4px 0" }}>
+                  <strong>Estado:</strong> {reservation.status}
+                </p>
+              )}
               {reservation.court && (
                 <p style={{ margin: "4px 0" }}>
                   {reservation.court.city} · {reservation.court.sport}
@@ -85,3 +90,4 @@ export default function MyActions() {
     </main>
   );
 }
+

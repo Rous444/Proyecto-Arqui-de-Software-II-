@@ -61,4 +61,5 @@ type UserService interface {
 	DeleteUser(id int) error
 	ListUsers() ([]*User, error)
 	Login(req *LoginRequest) (*LoginResponse, error)
+	GetMe(userID int) (*User, error)
 }

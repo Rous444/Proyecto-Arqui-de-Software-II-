@@ -10,6 +10,7 @@ import (
 	"search-api/internal/repository"
 	"search-api/internal/service"
 	"search-api/pkg/cache"
+	"search-api/pkg/middleware"
 	"search-api/pkg/rabbitmq"
 	"search-api/pkg/solr"
 
@@ -54,13 +55,17 @@ func main() {
 
 	// Configurar rutas
 	router := mux.NewRouter()
+	
+	// Aplicar CORS a todas las rutas
+	router.Use(middleware.CORSMiddleware)
+	
 	apiRouter := router.PathPrefix("/api").Subrouter()
 	searchRouter := apiRouter.PathPrefix("/search").Subrouter()
 
 	// Rutas de búsqueda
-	searchRouter.HandleFunc("/courts", searchController.SearchCourts).Methods("GET", "POST")
-	searchRouter.HandleFunc("/courts/{id}", searchController.GetCourt).Methods("GET")
-	searchRouter.HandleFunc("/courts/sport/{sportType}", searchController.GetCourtsBySportType).Methods("GET")
+	searchRouter.HandleFunc("/courts", searchController.SearchCourts).Methods("GET", "POST", "OPTIONS")
+	searchRouter.HandleFunc("/courts/{id}", searchController.GetCourt).Methods("GET", "OPTIONS")
+	searchRouter.HandleFunc("/courts/sport/{sportType}", searchController.GetCourtsBySportType).Methods("GET", "OPTIONS")
 
 	// Ruta de salud
 	router.HandleFunc("/health", healthCheck).Methods("GET")

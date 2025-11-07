@@ -31,29 +31,34 @@ func main() {
 
 	// Configurar rutas
 	router := mux.NewRouter()
+	
+	// Aplicar CORS a todas las rutas
+	router.Use(middleware.CORSMiddleware)
+	
 	apiRouter := router.PathPrefix("/api").Subrouter()
 
 	// Rutas públicas (sin autenticación)
-	apiRouter.HandleFunc("/users/login", userController.Login).Methods("POST")
-	apiRouter.HandleFunc("/users", userController.CreateUser).Methods("POST") // Registro público
+	apiRouter.HandleFunc("/users/login", userController.Login).Methods("POST", "OPTIONS")
+	apiRouter.HandleFunc("/users", userController.CreateUser).Methods("POST", "OPTIONS") // Registro público
 
 	// Rutas protegidas que requieren solo autenticación
 	protectedRouter := apiRouter.PathPrefix("").Subrouter()
 	protectedRouter.Use(middleware.AuthMiddleware)
-	protectedRouter.HandleFunc("/users/{id}", userController.GetUser).Methods("GET")
+	protectedRouter.HandleFunc("/users/me", userController.GetMe).Methods("GET", "OPTIONS")
+	protectedRouter.HandleFunc("/users/{id}", userController.GetUser).Methods("GET", "OPTIONS")
 
 	// Rutas que requieren ser admin o dueño del recurso
 	adminOrOwnerRouter := apiRouter.PathPrefix("").Subrouter()
 	adminOrOwnerRouter.Use(middleware.AuthMiddleware)
 	adminOrOwnerRouter.Use(middleware.AdminOrOwnerMiddleware)
-	adminOrOwnerRouter.HandleFunc("/users/{id}", userController.UpdateUser).Methods("PUT")
-	adminOrOwnerRouter.HandleFunc("/users/{id}", userController.DeleteUser).Methods("DELETE")
+	adminOrOwnerRouter.HandleFunc("/users/{id}", userController.UpdateUser).Methods("PUT", "OPTIONS")
+	adminOrOwnerRouter.HandleFunc("/users/{id}", userController.DeleteUser).Methods("DELETE", "OPTIONS")
 
 	// Rutas que requieren ser admin
 	adminRouter := apiRouter.PathPrefix("").Subrouter()
 	adminRouter.Use(middleware.AuthMiddleware)
 	adminRouter.Use(middleware.AdminOnlyMiddleware)
-	adminRouter.HandleFunc("/users", userController.ListUsers).Methods("GET")
+	adminRouter.HandleFunc("/users", userController.ListUsers).Methods("GET", "OPTIONS")
 
 	// Ruta de salud
 	router.HandleFunc("/health", healthCheck).Methods("GET")
@@ -68,6 +73,7 @@ func main() {
 	log.Printf("Endpoints disponibles:")
 	log.Printf("  POST   /api/users - Crear usuario")
 	log.Printf("  GET    /api/users - Listar usuarios")
+	log.Printf("  GET    /api/users/me - Obtener usuario actual")
 	log.Printf("  GET    /api/users/{id} - Obtener usuario")
 	log.Printf("  PUT    /api/users/{id} - Actualizar usuario")
 	log.Printf("  DELETE /api/users/{id} - Eliminar usuario")
