@@ -5,6 +5,7 @@ import (
 	"bookings-api/internal/repository"
 	httpclient "bookings-api/pkg/http"
 	"bookings-api/pkg/rabbitmq"
+	searchclient "bookings-api/pkg/search"
 	"errors"
 	"fmt"
 	"sync"
@@ -15,6 +16,7 @@ type bookingService struct {
 	repo       domain.BookingRepository
 	publisher  *rabbitmq.Publisher
 	userClient *httpclient.Client
+	searchClient *searchclient.Client
 }
 
 // NewBookingService crea una nueva instancia del servicio de reservas
@@ -28,78 +30,43 @@ func NewBookingService() domain.BookingService {
 	}
 
 	userClient := httpclient.NewClient()
+	searchClient := searchclient.NewClient()
 
 	return &bookingService{
 		repo:       repo,
 		publisher:  publisher,
 		userClient: userClient,
+		searchClient: searchClient,
 	}
 }
 
 // CreateBooking crea una nueva reserva con validación de usuario y operaciones concurrentes
 // Implementa cálculo concurrente usando Go Routines, Channels y Wait Groups
 func (s *bookingService) CreateBooking(req *domain.CreateBookingRequest, userID int) (*domain.Booking, error) {
-	var wg sync.WaitGroup
-	errors := make(chan error, 3)
-	results := make(chan interface{}, 3)
-
-	// 1. Validar que el usuario existe (goroutine)
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		if err := s.userClient.ValidateUserExists(req.UserID); err != nil {
-			errors <- fmt.Errorf("error validando usuario: %w", err)
-			return
-		}
-		results <- "user_validated"
-	}()
-
-	// 2. Validar que el owner existe (goroutine)
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		if err := s.userClient.ValidateUserExists(req.OwnerID); err != nil {
-			errors <- fmt.Errorf("error validando owner: %w", err)
-			return
-		}
-		results <- "owner_validated"
-	}()
-
-	// 3. Calcular precio total (cálculo concurrente)
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		// Simular cálculo de precio total (duración * precio por hora)
-		time.Sleep(50 * time.Millisecond) // Simular procesamiento
-		duration := req.EndTime.Sub(req.StartTime).Hours()
-		// Precio base por hora (se obtendría de la cancha)
-		pricePerHour := 50.0                         // Valor por defecto, en producción vendría de la cancha
-		totalPrice := duration * pricePerHour * 1.21 // IVA del 21%
-		results <- totalPrice
-	}()
-
-	// Esperar todas las goroutines
-	wg.Wait()
-	close(errors)
-	close(results)
-
-	// Verificar errores
-	for err := range errors {
-		if err != nil {
-			return nil, err
-		}
+	// Obtener detalles de la cancha desde search-api (owner, precio)
+	court, err := s.searchClient.GetCourt(req.CourtID)
+	if err != nil {
+		return nil, fmt.Errorf("error obteniendo cancha desde search-api: %w", err)
 	}
 
-	// Procesar resultados
-	var totalPrice float64
-	for result := range results {
-		switch v := result.(type) {
-		case float64:
-			totalPrice = v
-		}
+	// Validar usuario que reserva
+	if err := s.userClient.ValidateUserExists(req.UserID); err != nil {
+		return nil, fmt.Errorf("error validando usuario: %w", err)
 	}
 
-	// Crear reserva con precio calculado
+	// Validar owner (según lo que devuelve search-api)
+	if err := s.userClient.ValidateUserExists(court.OwnerID); err != nil {
+		return nil, fmt.Errorf("error validando owner: %w", err)
+	}
+
+	// Usar directamente el precio por hora de la cancha como precio total
+	totalPrice := court.PricePerHour
+	if totalPrice <= 0 {
+		totalPrice = 50.0 // fallback
+	}
+	fmt.Printf("[booking] court_id=%s owner_id=%d total_price=%v\n", req.CourtID, court.OwnerID, totalPrice)
+
+	// Crear reserva con datos verificados
 	booking := &domain.Booking{
 		CourtID:    req.CourtID,
 		UserID:     req.UserID,
@@ -108,7 +75,7 @@ func (s *bookingService) CreateBooking(req *domain.CreateBookingRequest, userID 
 		Date:       req.Date,
 		TotalPrice: totalPrice,
 		Status:     "pending",
-		OwnerID:    req.OwnerID,
+		OwnerID:    court.OwnerID,
 	}
 
 	if err := s.repo.Create(booking); err != nil {

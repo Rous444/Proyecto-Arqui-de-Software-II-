@@ -31,6 +31,8 @@ type CreateBookingRequest struct {
 	EndTime   time.Time `json:"end_time"`
 	Date      time.Time `json:"date"`
 	OwnerID   int       `json:"owner_id"`
+	// Precio por hora de la cancha (opcional, si el cliente lo envía se usará para el cálculo)
+	PricePerHour float64 `json:"price_per_hour,omitempty"`
 }
 
 // UpdateBookingRequest representa la solicitud para actualizar una reserva

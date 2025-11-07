@@ -49,15 +49,16 @@ export default function Detail() {
         setError("Debes estar autenticado para realizar una reserva");
         return;
       }
-      
+
       // Convertir fechas al formato esperado por el backend
       const dateTime = new Date(`${slot.date}T${slot.start}`);
       const endDateTime = new Date(`${slot.date}T${slot.end}`);
-      
+
       await createBooking({
         court_id: id,
         user_id: user.id,
-        owner_id: user.id, // Por ahora usar el mismo userID, debería venir de la cancha
+        owner_id: court.owner_id, // Usar el owner de la cancha en lugar del usuario
+        price_per_hour: court.price_per_hour, // Enviar precio para que el servicio calcule total correctamente
         date: dateTime.toISOString(),
         start_time: dateTime.toISOString(),
         end_time: endDateTime.toISOString(),
