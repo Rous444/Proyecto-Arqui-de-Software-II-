@@ -55,12 +55,16 @@ func main() {
 
 	// Configurar rutas
 	router := mux.NewRouter()
-	
+
 	// Aplicar CORS a todas las rutas
 	router.Use(middleware.CORSMiddleware)
-	
+
 	apiRouter := router.PathPrefix("/api").Subrouter()
 	searchRouter := apiRouter.PathPrefix("/search").Subrouter()
+
+	// Soportar solicitudes al endpoint base /api/search (compatibilidad con frontend)
+	apiRouter.HandleFunc("/search", searchController.SearchCourts).Methods("GET", "POST", "OPTIONS")
+	apiRouter.HandleFunc("/search/", searchController.SearchCourts).Methods("GET", "POST", "OPTIONS")
 
 	// Rutas de búsqueda
 	searchRouter.HandleFunc("/courts", searchController.SearchCourts).Methods("GET", "POST", "OPTIONS")

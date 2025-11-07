@@ -21,11 +21,12 @@ export default function Home() {
         // si tu API no soporta size grande, subí la paginación o cambiá a 200
         const wide = await searchCourts(undefined, {
           page: 1,
-          size: 500,
-          sort: "price_asc",
+          limit: 500,
+          sort: "price_per_hour asc",
         });
-        setAll(Array.isArray(wide?.items) ? wide.items : []);
-        setFiltered(Array.isArray(wide?.items) ? wide.items : []);
+        const courts = Array.isArray(wide?.courts) ? wide.courts : [];
+        setAll(courts);
+        setFiltered(courts);
       } finally {
         setLoading(false);
       }
@@ -43,8 +44,8 @@ export default function Home() {
       return variants.some((v) => t.includes(v));
     };
 
-    const result = all.filter(
-      (it) => match(it.name) || match(it.sport) || match(it.city)
+    const result = all.filter((it) =>
+      match(it.name) || match(it.sport_type || it.sport) || match(it.location || it.city)
     );
 
     setFiltered(result);
