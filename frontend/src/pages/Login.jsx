@@ -44,7 +44,7 @@ export default function Login() {
           style={{ display: "grid", gap: 10, marginTop: 12 }}
         >
           <input
-            placeholder="Usuario o Email"
+            placeholder="Email"
             value={usernameOrEmail}
             onChange={(e) => setUsernameOrEmail(e.target.value)}
             required
