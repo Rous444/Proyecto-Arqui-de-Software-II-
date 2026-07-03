@@ -278,7 +278,7 @@ docker-compose up -d mysql solr rabbitmq memcached search-api
 - **Primera vez**: SolR puede tardar 1-2 minutos en crear el core y configurar el schema
 - **Memoria**: Asegúrate de tener suficiente RAM (SolR usa ~512MB por defecto)
 - **Puertos**: Verifica que los puertos 3003, 8983, 5672, 15672, 11211 no estén ocupados
-- **Caché**: Si Memcached falla, la API usa solo caché local (go-cache)
+- **Caché**: Si Memcached falla, la API usa solo caché local (CCache)
 
 ---
 

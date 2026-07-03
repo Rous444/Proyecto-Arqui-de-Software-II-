@@ -102,10 +102,10 @@ export default function Detail() {
 
       <div className="card">
         <h2>
-          {court.name} – {court.city}
+          {court.name} – {court.location || court.city}
         </h2>
         <p style={{ color: "var(--muted)" }}>
-          {court.sport} · ${court.price_per_hour}/h
+          {court.sport_type || court.sport} · ${court.price_per_hour}/h
         </p>
         {court.description && (
           <p style={{ marginTop: 12 }}>{court.description}</p>

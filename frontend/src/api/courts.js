@@ -1,7 +1,8 @@
 import api from "./http";
 import axios from "axios";
 
-const p = import.meta.env.VITE_COURTS_PREFIX || "/api/courts";
+const p =
+  import.meta.env.VITE_COURTS_PREFIX || "http://localhost:3003/api/search/courts";
 
 // Crear instancia de axios si el prefijo es una URL completa
 const isFullUrl = (url) => url.startsWith("http://") || url.startsWith("https://");

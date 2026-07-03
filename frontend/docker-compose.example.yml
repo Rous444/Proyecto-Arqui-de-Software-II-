@@ -10,14 +10,18 @@ services:
       dockerfile: Dockerfile
       args:
         # Configurar las variables de entorno en tiempo de build
-        VITE_API_BASE: ${API_BASE_URL:-http://api-gateway:8000}
-        VITE_USERS_PREFIX: ${USERS_PREFIX:-/api/users}
-        VITE_SEARCH_PREFIX: ${SEARCH_PREFIX:-/api/search}
-        VITE_COURTS_PREFIX: ${COURTS_PREFIX:-/api/courts}
+        VITE_API_BASE: ${API_BASE_URL:-http://localhost:3001}
+        VITE_USERS_PREFIX: ${USERS_PREFIX:-http://localhost:3001/api/users}
+        VITE_SEARCH_PREFIX: ${SEARCH_PREFIX:-http://localhost:3003/api/search}
+        VITE_COURTS_PREFIX: ${COURTS_PREFIX:-http://localhost:3003/api/search/courts}
+        VITE_BOOKINGS_PREFIX: ${BOOKINGS_PREFIX:-http://localhost:3002/api/bookings}
+        VITE_COURTS_ADMIN_PREFIX: ${COURTS_ADMIN_PREFIX:-http://localhost:3002/api/courts}
     ports:
       - "${FRONTEND_PORT:-3000}:80"
     depends_on:
-      - api-gateway
+      - users-api
+      - search-api
+      - bookings-api
     networks:
       - app-network
     restart: unless-stopped
@@ -25,4 +29,5 @@ services:
 networks:
   app-network:
     driver: bridge
+
 

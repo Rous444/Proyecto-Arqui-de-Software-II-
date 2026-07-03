@@ -6,10 +6,10 @@ El frontend requiere las siguientes variables de entorno que deben configurarse 
 
 ### Variables VITE\_\*
 
-- `VITE_API_BASE`: URL base de la API Gateway o servicio backend
+- `VITE_API_BASE`: URL base de los servicios backend
 
-  - Ejemplo: `http://api-gateway:8000` (desde contenedores Docker)
-  - Ejemplo: `http://localhost:8000` (desarrollo local)
+  - Ejemplo: `http://users-api:3001` (desde contenedores Docker)
+  - Ejemplo: `http://localhost:3001` (desarrollo local)
 
 - `VITE_USERS_PREFIX`: Prefijo de ruta para el microservicio de usuarios
 
@@ -20,7 +20,7 @@ El frontend requiere las siguientes variables de entorno que deben configurarse 
   - Ejemplo: `/api/search`
 
 - `VITE_COURTS_PREFIX`: Prefijo de ruta para el microservicio de canchas
-  - Ejemplo: `/api/courts`
+  - Ejemplo: `http://localhost:3003/api/search/courts`
 
 ## Configuración para Docker Compose
 
@@ -32,10 +32,12 @@ frontend:
     context: ./frontend
     dockerfile: Dockerfile
     args:
-      VITE_API_BASE: ${API_BASE_URL:-http://api-gateway:8000}
-      VITE_USERS_PREFIX: ${USERS_PREFIX:-/api/users}
-      VITE_SEARCH_PREFIX: ${SEARCH_PREFIX:-/api/search}
-      VITE_COURTS_PREFIX: ${COURTS_PREFIX:-/api/courts}
+      VITE_API_BASE: ${API_BASE_URL:-http://localhost:3001}
+      VITE_USERS_PREFIX: ${USERS_PREFIX:-http://localhost:3001/api/users}
+      VITE_SEARCH_PREFIX: ${SEARCH_PREFIX:-http://localhost:3003/api/search}
+      VITE_COURTS_PREFIX: ${COURTS_PREFIX:-http://localhost:3003/api/search/courts}
+      VITE_BOOKINGS_PREFIX: ${BOOKINGS_PREFIX:-http://localhost:3002/api/bookings}
+      VITE_COURTS_ADMIN_PREFIX: ${COURTS_ADMIN_PREFIX:-http://localhost:3002/api/courts}
 ```
 
 ## Comunicación HTTP/JSON
@@ -78,10 +80,12 @@ Accept: application/json
 Para desarrollo local, crea un archivo `.env` en la raíz del frontend:
 
 ```env
-VITE_API_BASE=http://localhost:8000
-VITE_USERS_PREFIX=/api/users
-VITE_SEARCH_PREFIX=/api/search
-VITE_COURTS_PREFIX=/api/courts
+VITE_API_BASE=http://localhost:3001
+VITE_USERS_PREFIX=http://localhost:3001/api/users
+VITE_SEARCH_PREFIX=http://localhost:3003/api/search
+VITE_COURTS_PREFIX=http://localhost:3003/api/search/courts
+VITE_BOOKINGS_PREFIX=http://localhost:3002/api/bookings
+VITE_COURTS_ADMIN_PREFIX=http://localhost:3002/api/courts
 ```
 
 Luego ejecuta:
@@ -95,9 +99,12 @@ npm run dev
 
 ```bash
 docker build \
-  --build-arg VITE_API_BASE=http://api-gateway:8000 \
-  --build-arg VITE_USERS_PREFIX=/api/users \
-  --build-arg VITE_SEARCH_PREFIX=/api/search \
-  --build-arg VITE_COURTS_PREFIX=/api/courts \
+  --build-arg VITE_API_BASE=http://localhost:3001 \
+  --build-arg VITE_USERS_PREFIX=http://localhost:3001/api/users \
+  --build-arg VITE_SEARCH_PREFIX=http://localhost:3003/api/search \
+  --build-arg VITE_COURTS_PREFIX=http://localhost:3003/api/search/courts \
+  --build-arg VITE_BOOKINGS_PREFIX=http://localhost:3002/api/bookings \
+  --build-arg VITE_COURTS_ADMIN_PREFIX=http://localhost:3002/api/courts \
   -t frontend-reservas .
 ```
+

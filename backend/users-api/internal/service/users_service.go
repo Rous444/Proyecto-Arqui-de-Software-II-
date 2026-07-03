@@ -45,7 +45,7 @@ func generateToken(user *domain.User) (string, error) {
 		"id":    user.ID,
 		"email": user.Email,
 		"role":  user.Role,
-		"exp":   time.Now().Add(time.Hour * 24).Unix(),
+		"exp":   time.Now().Add(time.Hour).Unix(), //expira en 1hora
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
@@ -76,15 +76,11 @@ func (s *userService) CreateUser(req *domain.CreateUserRequest) (*domain.User, e
 		return nil, err
 	}
 
-	// Asignar rol por defecto si no se especifica
-	role := req.Role
-	if role == "" {
-		role = "user"
-	}
-
-	// Validar que el rol sea válido
-	if role != "user" && role != "admin" && role != "owner" {
-		return nil, errors.New("rol inválido. Los roles válidos son: user, admin, owner")
+	// Asignar rol: por defecto user; si el admin code coincide, se asigna admin
+	role := "user"
+	inviteCode := os.Getenv("ADMIN_INVITE_CODE")
+	if inviteCode != "" && req.AdminCode == inviteCode {
+		role = "admin"
 	}
 
 	user := &domain.User{

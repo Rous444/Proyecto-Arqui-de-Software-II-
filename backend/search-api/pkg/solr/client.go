@@ -237,6 +237,39 @@ func (c *Client) IndexDocument(doc SolrDocument) error {
 	return nil
 }
 
+// DeleteAllDocuments elimina todos los documentos del core de SolR
+func (c *Client) DeleteAllDocuments() error {
+	updateURL := fmt.Sprintf("%s/update?commit=true", c.baseURL)
+
+	update := map[string]interface{}{
+		"delete": map[string]string{"query": "*:*"},
+	}
+
+	data, err := json.Marshal(update)
+	if err != nil {
+		return err
+	}
+
+	req, err := http.NewRequest("POST", updateURL, bytes.NewBuffer(data))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != 200 {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("error eliminando documentos: %s", string(body))
+	}
+
+	return nil
+}
+
 // DeleteDocument elimina un documento de SolR
 func (c *Client) DeleteDocument(id string) error {
 	updateURL := fmt.Sprintf("%s/update?commit=true", c.baseURL)

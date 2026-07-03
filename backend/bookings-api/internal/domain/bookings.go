@@ -2,6 +2,22 @@ package domain
 
 import "time"
 
+// CourtSummary datos de la cancha incluidos en respuestas de reserva
+type CourtSummary struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	Location    string `json:"location"`
+	Description string `json:"description"`
+	SportType   string `json:"sport_type"`
+}
+
+// UserSummary datos mínimos del usuario incluidos en respuestas de reserva
+type UserSummary struct {
+	ID    int    `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
 // Booking representa una reserva en el sistema
 type Booking struct {
 	ID         string    `json:"id" bson:"_id,omitempty"`
@@ -21,6 +37,10 @@ type Booking struct {
 	PendingStartTime *time.Time `json:"pending_start_time,omitempty" bson:"pending_start_time,omitempty"`
 	PendingEndTime   *time.Time `json:"pending_end_time,omitempty" bson:"pending_end_time,omitempty"`
 	PendingStatus    *string    `json:"pending_status,omitempty" bson:"pending_status,omitempty"`
+
+	// Campos enriquecidos (no persistidos)
+	Court *CourtSummary `json:"court,omitempty" bson:"-"`
+	User  *UserSummary  `json:"user,omitempty" bson:"-"`
 }
 
 // CreateBookingRequest representa la solicitud para crear una reserva
@@ -56,6 +76,7 @@ type BookingRepository interface {
 	Delete(id string) error
 	GetAll() ([]*Booking, error)
 	GetByUserID(userID int) ([]*Booking, error)
+	GetByCourtID(courtID string) ([]*Booking, error)
 }
 
 // BookingService define la interfaz para el servicio de reservas
@@ -66,6 +87,7 @@ type BookingService interface {
 	DeleteBooking(id string, userID int, isAdmin bool) error
 	GetAllBookings() ([]*Booking, error)
 	GetUserBookings(userID int) ([]*Booking, error)
+	GetCourtBookings(courtID string) ([]*Booking, error)
 	// Nuevo flujo de aprobación
 	RequestChange(id string, userID int, start *time.Time, end *time.Time) (*Booking, error)
 	AdminAction(id string, adminID int, action string) (*Booking, error)

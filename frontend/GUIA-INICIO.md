@@ -15,10 +15,12 @@ Crea un archivo `.env` en la raíz del proyecto (puedes copiar `.env.example`):
 Luego ajusta los valores según tu backend:
 
 ```env
-VITE_API_BASE=http://localhost:8000
-VITE_USERS_PREFIX=/api/users
-VITE_SEARCH_PREFIX=/api/search
-VITE_COURTS_PREFIX=/api/courts
+VITE_API_BASE=http://localhost:3001
+VITE_USERS_PREFIX=http://localhost:3001/api/users
+VITE_SEARCH_PREFIX=http://localhost:3003/api/search
+VITE_COURTS_PREFIX=http://localhost:3003/api/search/courts
+VITE_BOOKINGS_PREFIX=http://localhost:3002/api/bookings
+VITE_COURTS_ADMIN_PREFIX=http://localhost:3002/api/courts
 ```
 
 ### Paso 3: Levantar el servidor de desarrollo
@@ -58,10 +60,12 @@ Estará disponible en: **http://localhost:4173**
 ```bash
 # Construir la imagen
 docker build \
-  --build-arg VITE_API_BASE=http://localhost:8000 \
-  --build-arg VITE_USERS_PREFIX=/api/users \
-  --build-arg VITE_SEARCH_PREFIX=/api/search \
-  --build-arg VITE_COURTS_PREFIX=/api/courts \
+  --build-arg VITE_API_BASE=http://localhost:3001 \
+  --build-arg VITE_USERS_PREFIX=http://localhost:3001/api/users \
+  --build-arg VITE_SEARCH_PREFIX=http://localhost:3003/api/search \
+  --build-arg VITE_COURTS_PREFIX=http://localhost:3003/api/search/courts \
+  --build-arg VITE_BOOKINGS_PREFIX=http://localhost:3002/api/bookings \
+  --build-arg VITE_COURTS_ADMIN_PREFIX=http://localhost:3002/api/courts \
   -t frontend-reservas .
 
 # Ejecutar el contenedor
@@ -114,7 +118,7 @@ docker-compose up frontend
 
 ## Desarrollo Local Completo (Frontend + Backend)
 
-Si tienes el backend corriendo en `localhost:8000`, simplemente:
+Si tienes los servicios backend corriendo en `localhost:3001`, `localhost:3002` y `localhost:3003`, simplemente:
 
 ```bash
 # Terminal 1: Backend (en otro directorio)
@@ -126,3 +130,4 @@ npm install
 cp .env.example .env
 npm run dev
 ```
+

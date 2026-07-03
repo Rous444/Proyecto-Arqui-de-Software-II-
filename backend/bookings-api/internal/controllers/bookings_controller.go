@@ -3,6 +3,7 @@ package controllers
 import (
 	"bookings-api/internal/domain"
 	"bookings-api/internal/service"
+	"bookings-api/pkg/middleware"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -32,11 +33,16 @@ func (c *BookingController) CreateBooking(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// Obtener userID del token JWT (por ahora usar el UserID del request)
-	// En producción, esto vendría del middleware de autenticación
-	userID := req.UserID
+	authUser, ok := middleware.GetAuthUser(r.Context())
+	if !ok || authUser == nil {
+		respondWithError(w, http.StatusUnauthorized, "Usuario no autenticado")
+		return
+	}
 
-	booking, err := c.service.CreateBooking(&req, userID)
+	// Forzamos el usuario desde el token para evitar suplantación
+	req.UserID = authUser.ID
+
+	booking, err := c.service.CreateBooking(&req, authUser.ID)
 	if err != nil {
 		respondWithError(w, http.StatusBadRequest, err.Error())
 		return
@@ -80,10 +86,14 @@ func (c *BookingController) UpdateBooking(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// Obtener userID y isAdmin del token JWT (por ahora usar valores por defecto)
-	// En producción, esto vendría del middleware de autenticación
-	userID := 0      // Se obtendría del token
-	isAdmin := false // Se obtendría del token
+	authUser, ok := middleware.GetAuthUser(r.Context())
+	if !ok || authUser == nil {
+		respondWithError(w, http.StatusUnauthorized, "Usuario no autenticado")
+		return
+	}
+
+	userID := authUser.ID
+	isAdmin := authUser.Role == "admin"
 
 	booking, err := c.service.UpdateBooking(id, &req, userID, isAdmin)
 	if err != nil {
@@ -104,7 +114,6 @@ func (c *BookingController) RequestChange(w http.ResponseWriter, r *http.Request
 		return
 	}
 	type body struct {
-		UserID    int        `json:"user_id"`
 		StartTime *time.Time `json:"start_time,omitempty"`
 		EndTime   *time.Time `json:"end_time,omitempty"`
 	}
@@ -113,7 +122,14 @@ func (c *BookingController) RequestChange(w http.ResponseWriter, r *http.Request
 		respondWithError(w, http.StatusBadRequest, "Formato de solicitud inválido")
 		return
 	}
-	booking, err := c.service.RequestChange(id, b.UserID, b.StartTime, b.EndTime)
+
+	authUser, ok := middleware.GetAuthUser(r.Context())
+	if !ok || authUser == nil {
+		respondWithError(w, http.StatusUnauthorized, "Usuario no autenticado")
+		return
+	}
+
+	booking, err := c.service.RequestChange(id, authUser.ID, b.StartTime, b.EndTime)
 	if err != nil {
 		respondWithError(w, http.StatusBadRequest, err.Error())
 		return
@@ -135,8 +151,18 @@ func (c *BookingController) AdminAction(w http.ResponseWriter, r *http.Request) 
 		respondWithError(w, http.StatusBadRequest, "Formato de solicitud inválido")
 		return
 	}
-	adminID := 0 // TODO: obtener de JWT
-	booking, err := c.service.AdminAction(id, adminID, req.Action)
+
+	authUser, ok := middleware.GetAuthUser(r.Context())
+	if !ok || authUser == nil {
+		respondWithError(w, http.StatusUnauthorized, "Usuario no autenticado")
+		return
+	}
+	if authUser.Role != "admin" {
+		respondWithError(w, http.StatusForbidden, "Acceso denegado. Se requieren permisos de administrador")
+		return
+	}
+
+	booking, err := c.service.AdminAction(id, authUser.ID, req.Action)
 	if err != nil {
 		respondWithError(w, http.StatusBadRequest, err.Error())
 		return
@@ -154,10 +180,13 @@ func (c *BookingController) DeleteBooking(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// Obtener userID y isAdmin del token JWT (por ahora usar valores por defecto)
-	// En producción, esto vendría del middleware de autenticación
-	userID := 0      // Se obtendría del token
-	isAdmin := false // Se obtendría del token
+	authUser, ok := middleware.GetAuthUser(r.Context())
+	if !ok || authUser == nil {
+		respondWithError(w, http.StatusUnauthorized, "Usuario no autenticado")
+		return
+	}
+	userID := authUser.ID
+	isAdmin := authUser.Role == "admin"
 
 	err := c.service.DeleteBooking(id, userID, isAdmin)
 	if err != nil {
@@ -168,17 +197,37 @@ func (c *BookingController) DeleteBooking(w http.ResponseWriter, r *http.Request
 	respondWithJSON(w, http.StatusOK, map[string]string{"message": "Reserva eliminada exitosamente"})
 }
 
-// GetAllBookings maneja la obtención de todas las reservas
-// GET /api/bookings
+// GetAllBookings maneja la obtención de reservas
+// GET /api/bookings?user_id=X&court_id=Y
 func (c *BookingController) GetAllBookings(w http.ResponseWriter, r *http.Request) {
-	// Verificar si se solicita filtro por usuario
+	authUser, ok := middleware.GetAuthUser(r.Context())
+	if !ok || authUser == nil {
+		respondWithError(w, http.StatusUnauthorized, "Usuario no autenticado")
+		return
+	}
+	isAdmin := authUser.Role == "admin"
+
+	courtIDParam := r.URL.Query().Get("court_id")
+	if courtIDParam != "" {
+		bookings, err := c.service.GetCourtBookings(courtIDParam)
+		if err != nil {
+			respondWithError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		respondWithJSON(w, http.StatusOK, bookings)
+		return
+	}
+
 	userIDParam := r.URL.Query().Get("user_id")
 
 	if userIDParam != "" {
-		// Parsear user_id
 		userID, err := strconv.Atoi(userIDParam)
 		if err != nil {
 			respondWithError(w, http.StatusBadRequest, "user_id inválido")
+			return
+		}
+		if !isAdmin && userID != authUser.ID {
+			respondWithError(w, http.StatusForbidden, "no puedes consultar reservas de otro usuario")
 			return
 		}
 
@@ -191,7 +240,11 @@ func (c *BookingController) GetAllBookings(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	// Sin filtro: devolver todas las reservas
+	if !isAdmin {
+		respondWithError(w, http.StatusForbidden, "se requieren permisos de administrador para listar todas las reservas")
+		return
+	}
+
 	bookings, err := c.service.GetAllBookings()
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, err.Error())

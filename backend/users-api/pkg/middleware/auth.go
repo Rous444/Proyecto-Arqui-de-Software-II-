@@ -28,7 +28,7 @@ func AuthMiddleware(next http.Handler) http.Handler {
 
 		// Extraer el token del header "Bearer <token>"
 		parts := strings.Split(authHeader, " ")
-		if len(parts) != 2 || parts[0] != "Bearer" {
+		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
 			respondWithError(w, http.StatusUnauthorized, "Formato de token inválido. Use: Bearer <token>")
 			return
 		}
@@ -46,7 +46,7 @@ func AuthMiddleware(next http.Handler) http.Handler {
 				return nil, jwt.ErrSignatureInvalid
 			}
 			return []byte(secret), nil
-		})
+		}, jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired())
 
 		if err != nil || !token.Valid {
 			respondWithError(w, http.StatusUnauthorized, "Token inválido o expirado")

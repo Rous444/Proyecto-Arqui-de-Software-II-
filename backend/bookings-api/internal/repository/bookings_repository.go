@@ -174,3 +174,29 @@ func (r *bookingRepository) GetByUserID(userID int) ([]*domain.Booking, error) {
 
 	return bookings, nil
 }
+
+// GetByCourtID obtiene las reservas activas de una cancha
+func (r *bookingRepository) GetByCourtID(courtID string) ([]*domain.Booking, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	filter := bson.M{
+		"court_id": courtID,
+		"status":   bson.M{"$in": []string{"pending", "confirmed"}},
+	}
+	opts := options.Find().SetSort(bson.D{{Key: "start_time", Value: 1}})
+	cursor, err := r.collection.Find(ctx, filter, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer cursor.Close(ctx)
+
+	var bookings []*domain.Booking
+	if err = cursor.All(ctx, &bookings); err != nil {
+		return nil, err
+	}
+	if bookings == nil {
+		bookings = []*domain.Booking{}
+	}
+	return bookings, nil
+}

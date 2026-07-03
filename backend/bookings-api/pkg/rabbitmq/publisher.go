@@ -34,8 +34,8 @@ func NewPublisher() (*Publisher, error) {
 		return nil, fmt.Errorf("error abriendo canal: %w", err)
 	}
 
-	// Declarar exchange (topic)
-	exchangeName := "booking_events"
+	// Declarar exchange (topic) estándar para CRUD entre microservicios
+	exchangeName := "crud_events"
 	err = channel.ExchangeDeclare(
 		exchangeName, // name
 		"topic",      // type
@@ -61,10 +61,11 @@ func NewPublisher() (*Publisher, error) {
 
 // PublishCRUDEvent publica un evento CRUD a RabbitMQ
 func (p *Publisher) PublishCRUDEvent(eventType string, entityID interface{}, entityType string) error {
+	// Usar formato estándar esperado por consumidores: operation, entity_id, entity_type
 	event := map[string]interface{}{
-		"type": eventType,
-		"id":   entityID,
-		"entity": entityType,
+		"operation":   eventType,
+		"entity_id":   entityID,
+		"entity_type": entityType,
 	}
 
 	body, err := json.Marshal(event)
@@ -72,8 +73,9 @@ func (p *Publisher) PublishCRUDEvent(eventType string, entityID interface{}, ent
 		return fmt.Errorf("error serializando evento: %w", err)
 	}
 
-	routingKey := fmt.Sprintf("booking.%s", eventType)
-	exchangeName := "booking_events"
+	// Routing key: <entity_type>.<operation> (ej: court.create, booking.update)
+	routingKey := fmt.Sprintf("%s.%s", entityType, eventType)
+	exchangeName := "crud_events"
 
 	err = p.channel.Publish(
 		exchangeName, // exchange

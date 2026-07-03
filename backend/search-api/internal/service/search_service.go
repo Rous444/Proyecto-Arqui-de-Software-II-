@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"search-api/internal/domain"
 	"search-api/pkg/cache"
 	"strings"
@@ -38,13 +39,8 @@ func (s *searchService) SearchCourts(req *domain.SearchRequest) (*domain.SearchR
 
 	// Validar tipo de deporte si se proporciona
 	if req.SportType != "" {
-		validSports := map[string]bool{
-			"football": true,
-			"tennis":   true,
-			"padel":    true,
-		}
-		if !validSports[req.SportType] {
-			return nil, errors.New("tipo de deporte inválido. Los tipos válidos son: football, tennis, padel")
+		if !isValidSportType(req.SportType) {
+			return nil, fmt.Errorf("tipo de deporte inválido. Los tipos válidos son: %s", allowedSportTypes())
 		}
 	}
 
@@ -176,13 +172,8 @@ func (s *searchService) GetCourtByID(id int) (*domain.Court, error) {
 // GetCourtsBySportType obtiene canchas por tipo de deporte
 func (s *searchService) GetCourtsBySportType(sportType string) ([]*domain.Court, error) {
 	// Validar tipo de deporte
-	validSports := map[string]bool{
-		"football": true,
-		"tennis":   true,
-		"padel":    true,
-	}
-	if !validSports[sportType] {
-		return nil, errors.New("tipo de deporte inválido. Los tipos válidos son: football, tennis, padel")
+	if !isValidSportType(sportType) {
+		return nil, fmt.Errorf("tipo de deporte inválido. Los tipos válidos son: %s", allowedSportTypes())
 	}
 
 	cacheKey := fmt.Sprintf("sport:%s", sportType)
@@ -202,4 +193,21 @@ func (s *searchService) GetCourtsBySportType(sportType string) ([]*domain.Court,
 	s.cache.SetJSON(cacheKey, courts, 5*time.Minute)
 
 	return courts, nil
+}
+
+func allowedSportTypes() string {
+	types := os.Getenv("SPORT_TYPES")
+	if types == "" {
+		types = "football,tennis,padel"
+	}
+	return types
+}
+
+func isValidSportType(sport string) bool {
+	for _, t := range strings.Split(allowedSportTypes(), ",") {
+		if strings.TrimSpace(t) == sport {
+			return true
+		}
+	}
+	return false
 }

@@ -174,6 +174,8 @@ func (c *UserController) ValidateUser(w http.ResponseWriter, r *http.Request) {
 	respondWithJSON(w, http.StatusOK, map[string]interface{}{
 		"exists": true,
 		"id":     user.ID,
+		"name":   user.Name + " " + user.LastName,
+		"email":  user.Email,
 	})
 }
 

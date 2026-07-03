@@ -130,3 +130,4 @@ npm run dev
 - Las variables de entorno del frontend se configuran en tiempo de build (no runtime)
 - Para desarrollo local sin Docker, asegúrate de que las URLs en `.env` apunten a los servicios correctos
 - El formato de fechas enviado al backend debe ser ISO 8601 (ej: `2024-01-15T10:00:00Z`)
+- Registrar un admin con código supersecreto123 en el registro

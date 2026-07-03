@@ -65,6 +65,47 @@ func (c *Client) ValidateUserExists(userID int) error {
 	return nil
 }
 
+// UserBasicInfo datos mínimos de un usuario
+type UserBasicInfo struct {
+	ID    int
+	Name  string
+	Email string
+}
+
+// GetUserBasicInfo obtiene nombre y email de un usuario (endpoint interno de validación)
+func (c *Client) GetUserBasicInfo(userID int) (*UserBasicInfo, error) {
+	url := fmt.Sprintf("%s/api/users/%d/validate", c.baseURL, userID)
+
+	resp, err := c.httpClient.Get(url)
+	if err != nil {
+		return nil, fmt.Errorf("error consultando usuario: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("usuario con ID %d no encontrado", userID)
+	}
+
+	var result struct {
+		Exists bool   `json:"exists"`
+		ID     int    `json:"id"`
+		Name   string `json:"name"`
+		Email  string `json:"email"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("error decodificando respuesta: %w", err)
+	}
+	if !result.Exists {
+		return nil, fmt.Errorf("usuario con ID %d no encontrado", userID)
+	}
+
+	return &UserBasicInfo{
+		ID:    result.ID,
+		Name:  result.Name,
+		Email: result.Email,
+	}, nil
+}
+
 // getEnv obtiene una variable de entorno o retorna un valor por defecto
 func getEnv(key, defaultValue string) string {
 	if value := os.Getenv(key); value != "" {

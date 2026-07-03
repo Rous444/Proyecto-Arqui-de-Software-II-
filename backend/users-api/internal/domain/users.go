@@ -20,7 +20,7 @@ type CreateUserRequest struct {
 	Password string `json:"password"`
 	Name     string `json:"name"`
 	LastName string `json:"last_name"`
-	Role     string `json:"role,omitempty"`
+	AdminCode string `json:"admin_code,omitempty"`
 }
 
 // UpdateUserRequest representa la solicitud para actualizar un usuario

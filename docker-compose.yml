@@ -1,4 +1,4 @@
-version: '3.8'
+version: "3.8"
 
 services:
   # Base de datos MySQL para users-api y search-api
@@ -14,7 +14,17 @@ services:
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "admin", "-ppassword123"]
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "localhost",
+          "-u",
+          "admin",
+          "-ppassword123",
+        ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -45,7 +55,11 @@ services:
     environment:
       - SOLR_HEAP=512m
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O - http://localhost:8983/solr/courts/admin/ping | grep -q '\"status\":\"OK\"' || exit 1"]
+      test:
+        [
+          "CMD-SHELL",
+          'wget -q -O - http://localhost:8983/solr/courts/admin/ping | grep -q ''"status":"OK"'' || exit 1',
+        ]
       interval: 30s
       timeout: 10s
       retries: 10
@@ -97,7 +111,8 @@ services:
       - DB_USER=admin
       - DB_PASSWORD=password123
       - DB_NAME=sports_reservations
-      - JWT_SECRET=your-jwt-secret-key-change-in-production
+      - JWT_SECRET=-jwt-secret-key-
+      - ADMIN_INVITE_CODE=supersecreto123
     depends_on:
       mysql:
         condition: service_healthy
@@ -120,6 +135,9 @@ services:
       - RABBITMQ_USER=guest
       - RABBITMQ_PASSWORD=guest
       - USERS_API_URL=http://users-api:3001
+      - SEARCH_API_URL=http://search-api:3003
+      - JWT_SECRET=-jwt-secret-key-
+      - SEED_OWNER_ID=1
     depends_on:
       mongodb:
         condition: service_healthy
@@ -153,6 +171,12 @@ services:
       - MEMCACHED_HOST=memcached
       - MEMCACHED_PORT=11211
       - API_BASE_URL=http://bookings-api:3002
+      - BOOKINGS_API_URL=http://bookings-api:3002
+      - AVAILABILITY_OPEN_HOUR=8
+      - AVAILABILITY_CLOSE_HOUR=20
+      - AVAILABILITY_DAYS=7
+      - AVAILABILITY_SLOT_MINUTES=60
+      - SPORT_TYPES=football,tennis,padel
     depends_on:
       mysql:
         condition: service_healthy
@@ -175,6 +199,7 @@ services:
         VITE_SEARCH_PREFIX: http://localhost:3003/api/search
         VITE_COURTS_PREFIX: http://localhost:3003/api/search/courts
         VITE_BOOKINGS_PREFIX: http://localhost:3002/api/bookings
+        VITE_COURTS_ADMIN_PREFIX: http://localhost:3002/api/courts
     ports:
       - "5173:80"
     depends_on:

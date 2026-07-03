@@ -17,10 +17,12 @@ Esto creará una carpeta `dist/` con los archivos listos para producción.
 ```bash
 docker build \
   --build-arg VITE_MOCK_MODE=true \
-  --build-arg VITE_API_BASE=http://localhost:8000 \
-  --build-arg VITE_USERS_PREFIX=/api/users \
-  --build-arg VITE_SEARCH_PREFIX=/api/search \
-  --build-arg VITE_COURTS_PREFIX=/api/courts \
+  --build-arg VITE_API_BASE=http://localhost:3001 \
+  --build-arg VITE_USERS_PREFIX=http://localhost:3001/api/users \
+  --build-arg VITE_SEARCH_PREFIX=http://localhost:3003/api/search \
+  --build-arg VITE_COURTS_PREFIX=http://localhost:3003/api/search/courts \
+  --build-arg VITE_BOOKINGS_PREFIX=http://localhost:3002/api/bookings \
+  --build-arg VITE_COURTS_ADMIN_PREFIX=http://localhost:3002/api/courts \
   -t frontend-reservas .
 ```
 
@@ -71,14 +73,18 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_MOCK_MODE: ${MOCK_MODE:-true}
-        VITE_API_BASE: ${API_BASE_URL:-http://api-gateway:8000}
-        VITE_USERS_PREFIX: ${USERS_PREFIX:-/api/users}
-        VITE_SEARCH_PREFIX: ${SEARCH_PREFIX:-/api/search}
-        VITE_COURTS_PREFIX: ${COURTS_PREFIX:-/api/courts}
+        VITE_API_BASE: ${API_BASE_URL:-http://localhost:3001}
+        VITE_USERS_PREFIX: ${USERS_PREFIX:-http://localhost:3001/api/users}
+        VITE_SEARCH_PREFIX: ${SEARCH_PREFIX:-http://localhost:3003/api/search}
+        VITE_COURTS_PREFIX: ${COURTS_PREFIX:-http://localhost:3003/api/search/courts}
+        VITE_BOOKINGS_PREFIX: ${BOOKINGS_PREFIX:-http://localhost:3002/api/bookings}
+        VITE_COURTS_ADMIN_PREFIX: ${COURTS_ADMIN_PREFIX:-http://localhost:3002/api/courts}
     ports:
       - "3000:80"
     depends_on:
-      - api-gateway
+      - users-api
+      - search-api
+      - bookings-api
     networks:
       - app-network
 ```
@@ -130,3 +136,4 @@ docker run -d -p 8080:80 --name frontend-reservas frontend-reservas
 - **Desarrollo**: Usa `npm run dev` (servidor de desarrollo de Vite)
 - **Pruebas rápidas**: Usa `npm run preview` (preview de Vite)
 - **Producción**: Usa Docker con Nginx (Opción 1)
+

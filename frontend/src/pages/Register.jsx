@@ -8,6 +8,7 @@ export default function Register() {
     name: "",
     lastname: "",
     password: "",
+    adminCode: "",
   });
   const [err, setErr] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -24,6 +25,7 @@ export default function Register() {
         password: formData.password,
         name: formData.name,
         last_name: formData.lastname, // El backend espera last_name
+        admin_code: formData.adminCode || undefined,
       };
       await register(userData);
       nav("/login");
@@ -52,6 +54,12 @@ export default function Register() {
           value={formData.email}
           onChange={handleChange}
           required
+        />
+        <input
+          name="adminCode"
+          placeholder="Codigo de invitacion admin (opcional)"
+          value={formData.adminCode}
+          onChange={handleChange}
         />
         <input
           name="name"

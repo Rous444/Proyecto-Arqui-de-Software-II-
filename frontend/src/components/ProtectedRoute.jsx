@@ -16,7 +16,7 @@ export default function ProtectedRoute({ children, adminOnly = false }) {
     if (adminOnly) {
       me()
         .then((user) =>
-          setIsAdmin(user?.role === "admin" || user?.is_admin === true)
+          setIsAdmin(user?.role === "admin")
         )
         .catch(() => setIsAdmin(false))
         .finally(() => setLoading(false));

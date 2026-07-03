@@ -79,6 +79,8 @@ h3 {
 }
 
 input,
+select,
+textarea,
 button {
   font: inherit;
   border-radius: 12px;
@@ -88,7 +90,8 @@ button {
   padding: 10px 12px;
   outline: none;
 }
-input::placeholder {
+input::placeholder,
+textarea::placeholder {
   color: #9aa0b4;
 }
 
@@ -206,4 +209,22 @@ a:hover {
 }
 .link-back:hover {
   background: rgba(255, 255, 255, 0.07);
+}
+
+select {
+  appearance: auto;
+}
+
+select option {
+  background: #1b1d27;
+  color: var(--text);
+}
+
+textarea {
+  min-height: 92px;
+  resize: vertical;
+}
+
+.admin-court-form textarea {
+  grid-column: 1 / -1;
 }

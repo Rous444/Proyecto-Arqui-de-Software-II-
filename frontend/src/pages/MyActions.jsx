@@ -91,8 +91,15 @@ export default function MyActions() {
               }}
             >
               <h3 style={{ margin: "4px 0" }}>
-                {reservation.court?.name || `Cancha #${reservation.court_id}`}
+                {reservation.court?.name
+                  ? `${reservation.court.name}${reservation.court.location ? ` · ${reservation.court.location}` : ""} (ID: ${reservation.court.id ?? reservation.court_id})`
+                  : `Cancha (ID: ${reservation.court_id})`}
               </h3>
+              {reservation.court?.description && (
+                <p style={{ margin: "4px 0", color: "var(--muted)" }}>
+                  {reservation.court.description}
+                </p>
+              )}
               <p style={{ margin: "4px 0" }}>
                 <strong>Fecha:</strong> {new Date(reservation.date).toLocaleDateString()}
               </p>
@@ -120,7 +127,8 @@ export default function MyActions() {
               )}
               {reservation.court && (
                 <p style={{ margin: "4px 0" }}>
-                  {reservation.court.city} · {reservation.court.sport}
+                  {reservation.court.sport_type || reservation.court.sport}
+                  {reservation.court.location ? ` · ${reservation.court.location}` : ""}
                 </p>
               )}
               <Link

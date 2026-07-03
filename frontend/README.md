@@ -10,7 +10,7 @@ El frontend está configurado para ejecutarse en un contenedor Docker usando Ngi
 
 En el archivo `.env` configura las siguientes variables:
 
-- `VITE_API_BASE`: URL base de la API Gateway o servicio backend
+- `VITE_API_BASE`: URL base de los servicios backend
 - `VITE_USERS_PREFIX`: Prefijo de ruta para el microservicio de usuarios
 - `VITE_SEARCH_PREFIX`: Prefijo de ruta para el microservicio de búsqueda
 - `VITE_COURTS_PREFIX`: Prefijo de ruta para el microservicio de canchas
@@ -53,12 +53,16 @@ services:
     ports:
       - "3000:80"
     environment:
-      - VITE_API_BASE=http://api-gateway:8000
-      - VITE_USERS_PREFIX=/api/users
-      - VITE_SEARCH_PREFIX=/api/search
-      - VITE_COURTS_PREFIX=/api/courts
+      - VITE_API_BASE=http://localhost:3001
+      - VITE_USERS_PREFIX=http://localhost:3001/api/users
+      - VITE_SEARCH_PREFIX=http://localhost:3003/api/search
+      - VITE_COURTS_PREFIX=http://localhost:3003/api/search/courts
+      - VITE_BOOKINGS_PREFIX=http://localhost:3002/api/bookings
+      - VITE_COURTS_ADMIN_PREFIX=http://localhost:3002/api/courts
     depends_on:
-      - api-gateway
+      - users-api
+      - search-api
+      - bookings-api
     networks:
       - app-network
 ```
@@ -78,3 +82,4 @@ Todas las llamadas a la API se realizan a través de Axios con interceptores con
 - Enviar el token JWT en el header `Authorization: Bearer <token>`
 - Manejar errores 401 (no autorizado) redirigiendo al login
 - Asegurar que todos los request bodies sean JSON
+

@@ -4,69 +4,120 @@ import (
 	"bookings-api/internal/domain"
 	"bookings-api/internal/repository"
 	httpclient "bookings-api/pkg/http"
-	"bookings-api/pkg/rabbitmq"
-	searchclient "bookings-api/pkg/search"
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
 	"time"
 )
 
 type bookingService struct {
 	repo       domain.BookingRepository
-	publisher  *rabbitmq.Publisher
+	courtRepo  domain.CourtRepository
 	userClient *httpclient.Client
-	searchClient *searchclient.Client
 }
 
 // NewBookingService crea una nueva instancia del servicio de reservas
 func NewBookingService() domain.BookingService {
 	repo := repository.NewBookingRepository()
-
-	publisher, err := rabbitmq.NewPublisher()
-	if err != nil {
-		// Log error pero continuar sin RabbitMQ
-		fmt.Printf("Advertencia: Error inicializando RabbitMQ publisher: %v\n", err)
-	}
-
+	courtRepo := repository.NewCourtRepository()
 	userClient := httpclient.NewClient()
-	searchClient := searchclient.NewClient()
 
 	return &bookingService{
 		repo:       repo,
-		publisher:  publisher,
+		courtRepo:  courtRepo,
 		userClient: userClient,
-		searchClient: searchClient,
 	}
 }
 
-// CreateBooking crea una nueva reserva con validación de usuario y operaciones concurrentes
-// Implementa cálculo concurrente usando Go Routines, Channels y Wait Groups
+type calcResult struct {
+	totalPrice float64
+	err        error
+}
+
+// CreateBooking crea una reserva con validación concurrente (goroutines + channel + WaitGroup)
 func (s *bookingService) CreateBooking(req *domain.CreateBookingRequest, userID int) (*domain.Booking, error) {
-	// Obtener detalles de la cancha desde search-api (owner, precio)
-	court, err := s.searchClient.GetCourt(req.CourtID)
+	if userID <= 0 {
+		return nil, errors.New("usuario no autenticado")
+	}
+
+	courtID, err := strconv.Atoi(req.CourtID)
 	if err != nil {
-		return nil, fmt.Errorf("error obteniendo cancha desde search-api: %w", err)
+		return nil, errors.New("court_id inválido")
 	}
 
-	// Validar usuario que reserva
-	if err := s.userClient.ValidateUserExists(req.UserID); err != nil {
-		return nil, fmt.Errorf("error validando usuario: %w", err)
+	court, err := s.courtRepo.GetByID(courtID)
+	if err != nil {
+		return nil, fmt.Errorf("error obteniendo cancha: %w", err)
+	}
+	if court == nil {
+		return nil, errors.New("cancha no encontrada")
+	}
+	if !court.IsAvailable {
+		return nil, errors.New("la cancha no está disponible para reservas")
 	}
 
-	// Validar owner (según lo que devuelve search-api)
-	if err := s.userClient.ValidateUserExists(court.OwnerID); err != nil {
-		return nil, fmt.Errorf("error validando owner: %w", err)
+	results := make(chan calcResult, 3)
+	var wg sync.WaitGroup
+
+	// Goroutine 1: validar usuario que reserva
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		if err := s.userClient.ValidateUserExists(req.UserID); err != nil {
+			results <- calcResult{err: fmt.Errorf("error validando usuario: %w", err)}
+			return
+		}
+		results <- calcResult{}
+	}()
+
+	// Goroutine 2: validar owner de la cancha
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		if err := s.userClient.ValidateUserExists(court.OwnerID); err != nil {
+			results <- calcResult{err: fmt.Errorf("error validando owner: %w", err)}
+			return
+		}
+		results <- calcResult{}
+	}()
+
+	// Goroutine 3: calcular precio total según duración
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		duration := req.EndTime.Sub(req.StartTime).Hours()
+		if duration <= 0 {
+			results <- calcResult{err: errors.New("duración de reserva inválida")}
+			return
+		}
+		pricePerHour := court.PricePerHour
+		if pricePerHour <= 0 {
+			results <- calcResult{err: errors.New("precio por hora de la cancha no configurado")}
+			return
+		}
+		results <- calcResult{totalPrice: pricePerHour * duration}
+	}()
+
+	go func() {
+		wg.Wait()
+		close(results)
+	}()
+
+	var totalPrice float64
+	for r := range results {
+		if r.err != nil {
+			return nil, r.err
+		}
+		if r.totalPrice > 0 {
+			totalPrice = r.totalPrice
+		}
 	}
 
-	// Usar directamente el precio por hora de la cancha como precio total
-	totalPrice := court.PricePerHour
-	if totalPrice <= 0 {
-		totalPrice = 50.0 // fallback
+	if err := s.checkSlotConflict(req.CourtID, req.StartTime, req.EndTime, ""); err != nil {
+		return nil, err
 	}
-	fmt.Printf("[booking] court_id=%s owner_id=%d total_price=%v\n", req.CourtID, court.OwnerID, totalPrice)
 
-	// Crear reserva con datos verificados
 	booking := &domain.Booking{
 		CourtID:    req.CourtID,
 		UserID:     req.UserID,
@@ -82,39 +133,93 @@ func (s *bookingService) CreateBooking(req *domain.CreateBookingRequest, userID 
 		return nil, err
 	}
 
-	// Publicar evento a RabbitMQ (operación concurrente)
-	if s.publisher != nil {
-		go func() {
-			if err := s.publisher.PublishCRUDEvent("create", booking.ID, "booking"); err != nil {
-				fmt.Printf("Error publicando evento de creación: %v\n", err)
+	s.enrichBooking(booking, false)
+	return booking, nil
+}
+
+func (s *bookingService) enrichBooking(booking *domain.Booking, includeUser bool) {
+	if booking == nil {
+		return
+	}
+	courtID, err := strconv.Atoi(booking.CourtID)
+	if err == nil {
+		if court, err := s.courtRepo.GetByID(courtID); err == nil && court != nil {
+			booking.Court = &domain.CourtSummary{
+				ID:          court.ID,
+				Name:        court.Name,
+				Location:    court.Location,
+				Description: court.Description,
+				SportType:   court.SportType,
 			}
-		}()
+		}
+	}
+	if includeUser {
+		if info, err := s.userClient.GetUserBasicInfo(booking.UserID); err == nil && info != nil {
+			booking.User = &domain.UserSummary{
+				ID:    info.ID,
+				Name:  info.Name,
+				Email: info.Email,
+			}
+		}
+	}
+}
+
+func (s *bookingService) enrichBookings(bookings []*domain.Booking, includeUser bool) {
+	for _, b := range bookings {
+		s.enrichBooking(b, includeUser)
+	}
+}
+
+func (s *bookingService) checkSlotConflict(courtID string, start, end time.Time, excludeID string) error {
+	if err := validateBookingTimeRange(start, end); err != nil {
+		return err
 	}
 
-	return booking, nil
+	existing, err := s.repo.GetByCourtID(courtID)
+	if err != nil {
+		return fmt.Errorf("error verificando disponibilidad: %w", err)
+	}
+	for _, b := range existing {
+		if excludeID != "" && b.ID == excludeID {
+			continue
+		}
+		if start.Before(b.EndTime) && end.After(b.StartTime) {
+			return errors.New("el horario seleccionado ya está reservado")
+		}
+	}
+	return nil
+}
+
+func validateBookingTimeRange(start, end time.Time) error {
+	if !end.After(start) {
+		return errors.New("el horario hasta debe ser posterior al horario desde")
+	}
+	return nil
 }
 
 // GetBookingByID obtiene una reserva por su ID
 func (s *bookingService) GetBookingByID(id string) (*domain.Booking, error) {
-	return s.repo.GetByID(id)
+	booking, err := s.repo.GetByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if booking != nil {
+		s.enrichBooking(booking, false)
+	}
+	return booking, nil
 }
 
-// UpdateBooking actualiza una reserva con validación de usuario y operaciones concurrentes
+// UpdateBooking actualiza una reserva con validacion de usuario y operaciones concurrentes
 func (s *bookingService) UpdateBooking(id string, req *domain.UpdateBookingRequest, userID int, isAdmin bool) (*domain.Booking, error) {
-	// Obtener reserva existente
 	booking, err := s.repo.GetByID(id)
 	if err != nil {
 		return nil, err
 	}
 
-	// Validar permisos (solo el dueño o admin puede actualizar)
-	// Nota: si userID == 0 (sin autenticación integrada aún), permitimos la actualización
-	// para facilitar pruebas desde el frontend. En producción, reemplazar por middleware JWT.
-	if !isAdmin && userID != 0 && booking.OwnerID != userID {
+	if !isAdmin && booking.OwnerID != userID && booking.UserID != userID {
 		return nil, fmt.Errorf("no tienes permisos para actualizar esta reserva")
 	}
 
-	// Actualizar campos
 	if req.Status != nil {
 		booking.Status = *req.Status
 	}
@@ -128,11 +233,15 @@ func (s *bookingService) UpdateBooking(id string, req *domain.UpdateBookingReque
 		booking.TotalPrice = *req.TotalPrice
 	}
 
-	// Operaciones concurrentes: validar usuario y actualizar
+	if req.StartTime != nil || req.EndTime != nil {
+		if err := s.checkSlotConflict(booking.CourtID, booking.StartTime, booking.EndTime, id); err != nil {
+			return nil, err
+		}
+	}
+
 	var wg sync.WaitGroup
 	results := make(chan error, 2)
 
-	// Validar usuario en goroutine
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -143,7 +252,6 @@ func (s *bookingService) UpdateBooking(id string, req *domain.UpdateBookingReque
 		results <- nil
 	}()
 
-	// Actualizar en goroutine
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -154,36 +262,25 @@ func (s *bookingService) UpdateBooking(id string, req *domain.UpdateBookingReque
 		results <- nil
 	}()
 
-	// Esperar resultados
 	wg.Wait()
 	close(results)
 
-	// Verificar errores
 	for err := range results {
 		if err != nil {
 			return nil, err
 		}
 	}
 
-	// Obtener reserva actualizada
 	updatedBooking, err := s.repo.GetByID(id)
 	if err != nil {
 		return nil, err
 	}
 
-	// Publicar evento a RabbitMQ (operación concurrente)
-	if s.publisher != nil {
-		go func() {
-			if err := s.publisher.PublishCRUDEvent("update", updatedBooking.ID, "booking"); err != nil {
-				fmt.Printf("Error publicando evento de actualización: %v\n", err)
-			}
-		}()
-	}
-
+	s.enrichBooking(updatedBooking, false)
 	return updatedBooking, nil
 }
 
-// RequestChange: usuario solicita modificación (horarios). No confirma, solo marca pending.
+// RequestChange: usuario solicita modificacion (horarios). No confirma, solo marca pending.
 func (s *bookingService) RequestChange(id string, userID int, start *time.Time, end *time.Time) (*domain.Booking, error) {
 	booking, err := s.repo.GetByID(id)
 	if err != nil {
@@ -198,6 +295,13 @@ func (s *bookingService) RequestChange(id string, userID int, start *time.Time, 
 	if booking.Pending {
 		return nil, errors.New("there is already a pending change request")
 	}
+
+	if start != nil && end != nil {
+		if err := s.checkSlotConflict(booking.CourtID, *start, *end, id); err != nil {
+			return nil, err
+		}
+	}
+
 	booking.Pending = true
 	booking.PendingStartTime = start
 	booking.PendingEndTime = end
@@ -207,11 +311,16 @@ func (s *bookingService) RequestChange(id string, userID int, start *time.Time, 
 	if err := s.repo.Update(id, booking); err != nil {
 		return nil, err
 	}
+	s.enrichBooking(booking, false)
 	return booking, nil
 }
 
-// AdminAction: admin aprueba o rechaza la modificación solicitada
+// AdminAction: admin aprueba o rechaza la modificacion solicitada
 func (s *bookingService) AdminAction(id string, adminID int, action string) (*domain.Booking, error) {
+	if adminID <= 0 {
+		return nil, errors.New("admin no autenticado")
+	}
+
 	booking, err := s.repo.GetByID(id)
 	if err != nil {
 		return nil, err
@@ -219,27 +328,30 @@ func (s *bookingService) AdminAction(id string, adminID int, action string) (*do
 	if booking == nil {
 		return nil, errors.New("booking not found")
 	}
+
 	if !booking.Pending {
-		// Caso: reserva recién creada en estado "pending" sin solicitud de cambio
-		if action == "approve" {
+		switch action {
+		case "approve":
 			booking.Status = "confirmed"
 			booking.UpdatedAt = time.Now()
 			if err := s.repo.Update(id, booking); err != nil {
 				return nil, err
 			}
+			s.enrichBooking(booking, true)
 			return booking, nil
-		} else if action == "reject" {
-			// Rechazar la reserva inicial (la marcamos como "cancelled")
+		case "reject":
 			booking.Status = "cancelled"
 			booking.UpdatedAt = time.Now()
 			if err := s.repo.Update(id, booking); err != nil {
 				return nil, err
 			}
+			s.enrichBooking(booking, true)
 			return booking, nil
+		default:
+			return nil, errors.New("no pending request")
 		}
-		return nil, errors.New("no pending request")
 	}
-	// TODO: validar adminID real (por ahora se asume verificación externa)
+
 	switch action {
 	case "approve":
 		if booking.PendingStartTime != nil {
@@ -248,13 +360,16 @@ func (s *bookingService) AdminAction(id string, adminID int, action string) (*do
 		if booking.PendingEndTime != nil {
 			booking.EndTime = *booking.PendingEndTime
 		}
-		// Al aprobar, el estado debe quedar confirmado
+		if err := s.checkSlotConflict(booking.CourtID, booking.StartTime, booking.EndTime, id); err != nil {
+			return nil, err
+		}
 		booking.Status = "confirmed"
 	case "reject":
 		// descartar cambios
 	default:
 		return nil, errors.New("unknown action")
 	}
+
 	booking.Pending = false
 	booking.PendingStartTime = nil
 	booking.PendingEndTime = nil
@@ -263,36 +378,23 @@ func (s *bookingService) AdminAction(id string, adminID int, action string) (*do
 	if err := s.repo.Update(id, booking); err != nil {
 		return nil, err
 	}
+	s.enrichBooking(booking, true)
 	return booking, nil
 }
 
-// DeleteBooking elimina una reserva con validación de permisos
+// DeleteBooking elimina una reserva con validacion de permisos
 func (s *bookingService) DeleteBooking(id string, userID int, isAdmin bool) error {
-	// Obtener reserva para validar permisos
 	booking, err := s.repo.GetByID(id)
 	if err != nil {
 		return err
 	}
 
-	// Validar permisos (solo el dueño o admin puede eliminar)
-	// Nota: si userID == 0 (sin autenticación integrada aún), permitimos la eliminación
-	// para facilitar pruebas desde el frontend. En producción, reemplazar por middleware JWT.
-	if !isAdmin && userID != 0 && booking.OwnerID != userID {
+	if !isAdmin && booking.OwnerID != userID && booking.UserID != userID {
 		return fmt.Errorf("no tienes permisos para eliminar esta reserva")
 	}
 
-	// Eliminar reserva
 	if err := s.repo.Delete(id); err != nil {
 		return err
-	}
-
-	// Publicar evento a RabbitMQ (operación concurrente)
-	if s.publisher != nil {
-		go func() {
-			if err := s.publisher.PublishCRUDEvent("delete", id, "booking"); err != nil {
-				fmt.Printf("Error publicando evento de eliminación: %v\n", err)
-			}
-		}()
 	}
 
 	return nil
@@ -300,10 +402,30 @@ func (s *bookingService) DeleteBooking(id string, userID int, isAdmin bool) erro
 
 // GetAllBookings obtiene todas las reservas
 func (s *bookingService) GetAllBookings() ([]*domain.Booking, error) {
-	return s.repo.GetAll()
+	bookings, err := s.repo.GetAll()
+	if err != nil {
+		return nil, err
+	}
+	s.enrichBookings(bookings, true)
+	return bookings, nil
 }
 
-// GetUserBookings obtiene las reservas de un usuario específico
+// GetUserBookings obtiene las reservas de un usuario especifico
 func (s *bookingService) GetUserBookings(userID int) ([]*domain.Booking, error) {
-	return s.repo.GetByUserID(userID)
+	bookings, err := s.repo.GetByUserID(userID)
+	if err != nil {
+		return nil, err
+	}
+	s.enrichBookings(bookings, false)
+	return bookings, nil
+}
+
+// GetCourtBookings obtiene reservas activas de una cancha
+func (s *bookingService) GetCourtBookings(courtID string) ([]*domain.Booking, error) {
+	bookings, err := s.repo.GetByCourtID(courtID)
+	if err != nil {
+		return nil, err
+	}
+	s.enrichBookings(bookings, false)
+	return bookings, nil
 }

@@ -9,6 +9,7 @@ import (
 	"search-api/internal/controllers"
 	"search-api/internal/repository"
 	"search-api/internal/service"
+	"search-api/pkg/bookings"
 	"search-api/pkg/cache"
 	"search-api/pkg/middleware"
 	"search-api/pkg/rabbitmq"
@@ -49,6 +50,8 @@ func main() {
 
 	// Inicializar controlador
 	searchController := controllers.NewSearchController(searchService)
+	availabilityService := service.NewAvailabilityService()
+	go syncCourtsFromBookings(bookings.NewClient(), solrClient)
 
 	// Inicializar consumidor RabbitMQ
 	apiBaseURL := getEnv("API_BASE_URL", "http://localhost:3002") // API principal de canchas
@@ -81,7 +84,9 @@ func main() {
 	// Rutas de búsqueda
 	searchRouter.HandleFunc("/courts", searchController.SearchCourts).Methods("GET", "POST", "OPTIONS")
 	searchRouter.HandleFunc("/courts/{id}", searchController.GetCourt).Methods("GET", "OPTIONS")
-	searchRouter.HandleFunc("/courts/{id}/action/availability", getCourtAvailability).Methods("GET", "POST", "OPTIONS")
+	searchRouter.HandleFunc("/courts/{id}/action/availability", func(w http.ResponseWriter, r *http.Request) {
+		getCourtAvailability(w, r, availabilityService)
+	}).Methods("GET", "POST", "OPTIONS")
 	searchRouter.HandleFunc("/courts/sport/{sportType}", searchController.GetCourtsBySportType).Methods("GET", "OPTIONS")
 
 	// Ruta de salud
@@ -114,30 +119,80 @@ func healthCheck(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{"status": "ok", "service": "search-api"})
 }
 
-// getCourtAvailability devuelve disponibilidad de horarios para una cancha
-func getCourtAvailability(w http.ResponseWriter, r *http.Request) {
+// getCourtAvailability devuelve disponibilidad real consultando reservas en bookings-api
+func getCourtAvailability(w http.ResponseWriter, r *http.Request, availSvc *service.AvailabilityService) {
 	w.Header().Set("Content-Type", "application/json")
 
-	// Generar horarios disponibles de prueba para los próximos 7 días
-	slots := make([]map[string]interface{}, 0)
+	vars := mux.Vars(r)
+	courtID := vars["id"]
+	if courtID == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": "id de cancha requerido"})
+		return
+	}
 
-	for day := 0; day < 7; day++ {
-		date := time.Now().AddDate(0, 0, day).Format("2006-01-02")
-
-		// Crear horarios disponibles de 8:00 a 20:00
-		for hour := 8; hour < 20; hour++ {
-			slot := map[string]interface{}{
-				"date":  date,
-				"start": fmt.Sprintf("%02d:00", hour),
-				"end":   fmt.Sprintf("%02d:00", hour+1),
-			}
-			slots = append(slots, slot)
+	var req service.AvailabilityRequest
+	if r.Method == http.MethodPost {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(map[string]string{"error": "formato de solicitud inválido"})
+			return
+		}
+	} else {
+		req.FromDate = r.URL.Query().Get("from_date")
+		req.ToDate = r.URL.Query().Get("to_date")
+		if sm := r.URL.Query().Get("slot_minutes"); sm != "" {
+			fmt.Sscanf(sm, "%d", &req.SlotMinutes)
 		}
 	}
 
-	response := map[string]interface{}{
-		"slots": slots,
+	slots, err := availSvc.GetAvailability(courtID, req)
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
 	}
 
-	json.NewEncoder(w).Encode(response)
+	json.NewEncoder(w).Encode(map[string]interface{}{"slots": slots})
+}
+
+func syncCourtsFromBookings(bookingsClient *bookings.Client, solrClient *solr.Client) {
+	const maxAttempts = 10
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		courts, err := bookingsClient.ListCourts()
+		if err != nil {
+			log.Printf("Advertencia: no se pudieron sincronizar canchas desde bookings-api (intento %d/%d): %v", attempt, maxAttempts, err)
+			time.Sleep(3 * time.Second)
+			continue
+		}
+
+		if err := solrClient.DeleteAllDocuments(); err != nil {
+			log.Printf("Advertencia: no se pudo limpiar índice SolR (intento %d/%d): %v", attempt, maxAttempts, err)
+			time.Sleep(3 * time.Second)
+			continue
+		}
+
+		for _, court := range courts {
+			if err := solrClient.IndexDocument(solr.SolrDocument{
+				ID:           fmt.Sprintf("%d", court.ID),
+				Name:         court.Name,
+				SportType:    court.SportType,
+				Location:     court.Location,
+				Address:      court.Address,
+				PricePerHour: court.PricePerHour,
+				Description:  court.Description,
+				ImageURL:     court.ImageURL,
+				IsAvailable:  court.IsAvailable,
+				OwnerID:      court.OwnerID,
+				CreatedAt:    court.CreatedAt,
+				UpdatedAt:    court.UpdatedAt,
+			}); err != nil {
+				log.Printf("Advertencia: no se pudo indexar cancha %d: %v", court.ID, err)
+			}
+		}
+
+		log.Printf("Sincronización inicial de canchas completada: %d canchas indexadas", len(courts))
+		return
+	}
+	log.Printf("Advertencia: sincronización inicial de canchas agotó los reintentos")
 }

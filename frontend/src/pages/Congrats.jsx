@@ -13,7 +13,7 @@ export default function Congrats() {
         <div style={{ fontSize: 42, marginBottom: 10 }}>🎉</div>
         <h1>¡Reserva confirmada!</h1>
         <p style={{ color: "var(--muted)" }}>
-          Te enviamos los detalles a tu email.
+          Tu reserva fue registrada y está pendiente de confirmación.
         </p>
         <div
           className="row"
