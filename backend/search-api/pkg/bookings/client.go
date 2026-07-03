@@ -88,3 +88,22 @@ func (c *Client) ListCourts() ([]Court, error) {
 	}
 	return courts, nil
 }
+
+func (c *Client) GetCourt(id string) (*Court, error) {
+	url := fmt.Sprintf("%s/api/courts/%s", c.baseURL, id)
+	resp, err := c.httpClient.Get(url)
+	if err != nil {
+		return nil, fmt.Errorf("error consultando cancha: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("bookings-api retornó status %d", resp.StatusCode)
+	}
+
+	var court Court
+	if err := json.NewDecoder(resp.Body).Decode(&court); err != nil {
+		return nil, fmt.Errorf("error decodificando cancha: %w", err)
+	}
+	return &court, nil
+}

@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"search-api/pkg/cache"
 	"search-api/pkg/solr"
 	"time"
 
@@ -16,6 +17,7 @@ type Consumer struct {
 	conn    *amqp.Connection
 	channel *amqp.Channel
 	solr    *solr.Client
+	cache   *cache.CacheManager
 }
 
 type CRUDMessage struct {
@@ -25,7 +27,7 @@ type CRUDMessage struct {
 }
 
 // NewConsumer crea un nuevo consumidor de RabbitMQ
-func NewConsumer(solrClient *solr.Client) (*Consumer, error) {
+func NewConsumer(solrClient *solr.Client, cacheManager *cache.CacheManager) (*Consumer, error) {
 	host := getEnv("RABBITMQ_HOST", "localhost")
 	port := getEnv("RABBITMQ_PORT", "5672")
 	user := getEnv("RABBITMQ_USER", "guest")
@@ -93,6 +95,7 @@ func NewConsumer(solrClient *solr.Client) (*Consumer, error) {
 		conn:    conn,
 		channel: channel,
 		solr:    solrClient,
+		cache:   cacheManager,
 	}, nil
 }
 
@@ -162,6 +165,11 @@ func (c *Consumer) handleMessage(msg amqp.Delivery, apiBaseURL string) {
 		}
 
 		log.Printf("Cancha %d eliminada exitosamente de SolR", crudMsg.EntityID)
+	}
+
+	if c.cache != nil {
+		c.cache.InvalidateAll()
+		log.Printf("Cache de búsqueda invalidada por evento %s de cancha %d", crudMsg.Operation, crudMsg.EntityID)
 	}
 
 	msg.Ack(false) // Confirmar procesamiento

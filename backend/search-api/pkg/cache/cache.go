@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/bradfitz/gomemcache/memcache"
@@ -16,6 +17,7 @@ type CacheManager struct {
 	distributed    *memcache.Client
 	useLocal       bool
 	useDistributed bool
+	version        int64
 }
 
 // NewCacheManager crea un gestor de cache con doble capa:
@@ -43,8 +45,10 @@ func NewCacheManager() *CacheManager {
 
 // Get obtiene un valor de cache, primero desde CCache y luego desde Memcached.
 func (cm *CacheManager) Get(key string) ([]byte, error) {
+	cacheKey := cm.versionedKey(key)
+
 	if cm.useLocal {
-		if item := cm.local.Get(key); item != nil && !item.Expired() {
+		if item := cm.local.Get(cacheKey); item != nil && !item.Expired() {
 			if bytes, ok := item.Value().([]byte); ok {
 				return bytes, nil
 			}
@@ -52,10 +56,10 @@ func (cm *CacheManager) Get(key string) ([]byte, error) {
 	}
 
 	if cm.useDistributed {
-		item, err := cm.distributed.Get(key)
+		item, err := cm.distributed.Get(cacheKey)
 		if err == nil {
 			if cm.useLocal {
-				cm.local.Set(key, item.Value, 5*time.Minute)
+				cm.local.Set(cacheKey, item.Value, 5*time.Minute)
 			}
 			return item.Value, nil
 		}
@@ -66,13 +70,15 @@ func (cm *CacheManager) Get(key string) ([]byte, error) {
 
 // Set almacena un valor en CCache y Memcached.
 func (cm *CacheManager) Set(key string, value []byte, ttl time.Duration) error {
+	cacheKey := cm.versionedKey(key)
+
 	if cm.useLocal {
-		cm.local.Set(key, value, ttl)
+		cm.local.Set(cacheKey, value, ttl)
 	}
 
 	if cm.useDistributed {
 		item := &memcache.Item{
-			Key:        key,
+			Key:        cacheKey,
 			Value:      value,
 			Expiration: int32(ttl.Seconds()),
 		}
@@ -104,19 +110,35 @@ func (cm *CacheManager) GetJSON(key string, dest interface{}) error {
 
 // Delete elimina una clave de ambas capas de cache.
 func (cm *CacheManager) Delete(key string) error {
+	cacheKey := cm.versionedKey(key)
+
 	if cm.useLocal {
-		cm.local.Delete(key)
+		cm.local.Delete(cacheKey)
 	}
 	if cm.useDistributed {
-		return cm.distributed.Delete(key)
+		return cm.distributed.Delete(cacheKey)
 	}
 	return nil
+}
+
+// InvalidateAll invalida todas las claves lógicas de cache.
+func (cm *CacheManager) InvalidateAll() {
+	atomic.AddInt64(&cm.version, 1)
+	if cm.useDistributed {
+		if err := cm.distributed.FlushAll(); err != nil {
+			log.Printf("Advertencia: no se pudo limpiar Memcached: %v", err)
+		}
+	}
 }
 
 // GenerateKey genera una clave estable basada en los parametros de busqueda.
 func (cm *CacheManager) GenerateKey(prefix string, params map[string]interface{}) string {
 	data, _ := json.Marshal(params)
 	return prefix + "_" + string(data)
+}
+
+func (cm *CacheManager) versionedKey(key string) string {
+	return fmt.Sprintf("v%d:%s", atomic.LoadInt64(&cm.version), key)
 }
 
 func getEnv(key, defaultValue string) string {

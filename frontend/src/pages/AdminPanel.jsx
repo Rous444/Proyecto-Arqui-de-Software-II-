@@ -12,6 +12,7 @@ import {
   createCourt,
   updateCourt,
   deleteCourt,
+  syncCourtSearchIndex,
 } from "@/api/adminCourts";
 import { me } from "@/api/users";
 import { Link } from "react-router-dom";
@@ -110,15 +111,27 @@ export default function AdminPanel() {
         price_per_hour: Number(courtForm.price_per_hour),
         owner_id: courtForm.owner_id ? Number(courtForm.owner_id) : undefined,
       };
+      let savedCourt;
       if (editingCourtId) {
-        await updateCourt(editingCourtId, payload);
+        savedCourt = await updateCourt(editingCourtId, payload);
+        setCourts((current) =>
+          current.map((court) => (court.id === editingCourtId ? savedCourt : court))
+        );
       } else {
-        await createCourt(payload);
+        savedCourt = await createCourt(payload);
+        setCourts((current) => [...current, savedCourt]);
+      }
+      if (savedCourt?.id) {
+        try {
+          await syncCourtSearchIndex(savedCourt.id);
+        } catch (syncErr) {
+          console.warn("No se pudo sincronizar la cancha con search-api", syncErr);
+        }
       }
       setShowCourtForm(false);
       setEditingCourtId(null);
       setCourtForm(EMPTY_COURT);
-      await fetchCourts();
+      await Promise.all([fetchCourts(), fetchReservations()]);
     } catch (err) {
       alert(err?.response?.data?.error ?? "Error al guardar cancha");
     }

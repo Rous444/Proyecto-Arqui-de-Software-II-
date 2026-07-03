@@ -51,11 +51,12 @@ func main() {
 	// Inicializar controlador
 	searchController := controllers.NewSearchController(searchService)
 	availabilityService := service.NewAvailabilityService()
-	go syncCourtsFromBookings(bookings.NewClient(), solrClient)
+	bookingsClient := bookings.NewClient()
+	go syncCourtsFromBookings(bookingsClient, solrClient, cacheManager)
 
 	// Inicializar consumidor RabbitMQ
 	apiBaseURL := getEnv("API_BASE_URL", "http://localhost:3002") // API principal de canchas
-	rabbitConsumer, err := rabbitmq.NewConsumer(solrClient)
+	rabbitConsumer, err := rabbitmq.NewConsumer(solrClient, cacheManager)
 	if err != nil {
 		log.Printf("Advertencia: Error inicializando RabbitMQ: %v", err)
 		log.Println("Continuando sin RabbitMQ...")
@@ -87,6 +88,9 @@ func main() {
 	searchRouter.HandleFunc("/courts/{id}/action/availability", func(w http.ResponseWriter, r *http.Request) {
 		getCourtAvailability(w, r, availabilityService)
 	}).Methods("GET", "POST", "OPTIONS")
+	searchRouter.HandleFunc("/courts/{id}/action/sync", func(w http.ResponseWriter, r *http.Request) {
+		syncCourt(w, r, bookingsClient, solrClient, cacheManager)
+	}).Methods("POST", "OPTIONS")
 	searchRouter.HandleFunc("/courts/sport/{sportType}", searchController.GetCourtsBySportType).Methods("GET", "OPTIONS")
 
 	// Ruta de salud
@@ -156,7 +160,47 @@ func getCourtAvailability(w http.ResponseWriter, r *http.Request, availSvc *serv
 	json.NewEncoder(w).Encode(map[string]interface{}{"slots": slots})
 }
 
-func syncCourtsFromBookings(bookingsClient *bookings.Client, solrClient *solr.Client) {
+func syncCourt(w http.ResponseWriter, r *http.Request, bookingsClient *bookings.Client, solrClient *solr.Client, cacheManager *cache.CacheManager) {
+	w.Header().Set("Content-Type", "application/json")
+
+	courtID := mux.Vars(r)["id"]
+	if courtID == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": "id de cancha requerido"})
+		return
+	}
+
+	court, err := bookingsClient.GetCourt(courtID)
+	if err != nil {
+		w.WriteHeader(http.StatusBadGateway)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+
+	if err := solrClient.IndexDocument(solr.SolrDocument{
+		ID:           fmt.Sprintf("%d", court.ID),
+		Name:         court.Name,
+		SportType:    court.SportType,
+		Location:     court.Location,
+		Address:      court.Address,
+		PricePerHour: court.PricePerHour,
+		Description:  court.Description,
+		ImageURL:     court.ImageURL,
+		IsAvailable:  court.IsAvailable,
+		OwnerID:      court.OwnerID,
+		CreatedAt:    court.CreatedAt,
+		UpdatedAt:    court.UpdatedAt,
+	}); err != nil {
+		w.WriteHeader(http.StatusBadGateway)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+
+	cacheManager.InvalidateAll()
+	json.NewEncoder(w).Encode(map[string]interface{}{"synced": true, "court_id": court.ID})
+}
+
+func syncCourtsFromBookings(bookingsClient *bookings.Client, solrClient *solr.Client, cacheManager *cache.CacheManager) {
 	const maxAttempts = 10
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		courts, err := bookingsClient.ListCourts()
@@ -192,6 +236,7 @@ func syncCourtsFromBookings(bookingsClient *bookings.Client, solrClient *solr.Cl
 		}
 
 		log.Printf("Sincronización inicial de canchas completada: %d canchas indexadas", len(courts))
+		cacheManager.InvalidateAll()
 		return
 	}
 	log.Printf("Advertencia: sincronización inicial de canchas agotó los reintentos")
