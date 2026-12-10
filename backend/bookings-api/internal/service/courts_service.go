@@ -12,21 +12,38 @@ import (
 )
 
 type courtService struct {
-	repo       domain.CourtRepository
-	publisher  *rabbitmq.Publisher
-	userClient *httpclient.Client
+	repo        domain.CourtRepository
+	bookingRepo domain.BookingRepository
+	publisher   EventPublisher
+	userClient  UserValidator
 }
 
 func NewCourtService() domain.CourtService {
-	repo := repository.NewCourtRepository()
-	publisher, err := rabbitmq.NewPublisher()
-	if err != nil {
+	// Si RabbitMQ no está disponible, el service funciona igual pero sin publicar.
+	// Ojo: un *Publisher nil guardado en la interfaz no es una interfaz nil, por
+	// eso solo se asigna cuando se creó bien.
+	var publisher EventPublisher
+	if p, err := rabbitmq.NewPublisher(); err != nil {
 		fmt.Printf("Advertencia: Error inicializando RabbitMQ publisher (courts): %v\n", err)
+	} else if p != nil {
+		publisher = p
 	}
+	return NewCourtServiceWithDeps(
+		repository.NewCourtRepository(),
+		repository.NewBookingRepository(),
+		publisher,
+		httpclient.NewClient(),
+	)
+}
+
+// NewCourtServiceWithDeps recibe las dependencias desde afuera (inyección de
+// dependencias), así los tests pueden pasar mocks de Mongo, RabbitMQ y users-api.
+func NewCourtServiceWithDeps(repo domain.CourtRepository, bookingRepo domain.BookingRepository, publisher EventPublisher, userClient UserValidator) domain.CourtService {
 	return &courtService{
-		repo:       repo,
-		publisher:  publisher,
-		userClient: httpclient.NewClient(),
+		repo:        repo,
+		bookingRepo: bookingRepo,
+		publisher:   publisher,
+		userClient:  userClient,
 	}
 }
 
@@ -157,28 +174,14 @@ func (s *courtService) UpdateCourt(id int, req *domain.UpdateCourtRequest, userI
 		court.IsAvailable = *req.IsAvailable
 	}
 
-	var wg sync.WaitGroup
-	results := make(chan error, 2)
+	// Primero se valida el owner contra users-api y recién después se escribe:
+	// si el owner no existe, la cancha no se modifica.
+	if err := s.userClient.ValidateUserExists(court.OwnerID); err != nil {
+		return nil, fmt.Errorf("error validando owner: %w", err)
+	}
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		results <- s.userClient.ValidateUserExists(court.OwnerID)
-	}()
-
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		results <- s.repo.Update(id, court)
-	}()
-
-	wg.Wait()
-	close(results)
-
-	for err := range results {
-		if err != nil {
-			return nil, err
-		}
+	if err := s.repo.Update(id, court); err != nil {
+		return nil, err
 	}
 
 	updated, err := s.repo.GetByID(id)
@@ -209,6 +212,10 @@ func (s *courtService) DeleteCourt(id int, userID int, isAdmin bool) error {
 		return errors.New("no tienes permisos para eliminar esta cancha")
 	}
 
+	if err := s.userClient.ValidateUserExists(court.OwnerID); err != nil {
+		return fmt.Errorf("error validando owner: %w", err)
+	}
+
 	if err := s.repo.Delete(id); err != nil {
 		return err
 	}
@@ -229,8 +236,7 @@ func (s *courtService) GetAllCourts() ([]*domain.Court, error) {
 }
 
 func (s *courtService) GetOccupiedSlots(courtID int) ([]domain.OccupiedSlot, error) {
-	bookingRepo := repository.NewBookingRepository()
-	bookings, err := bookingRepo.GetByCourtID(strconv.Itoa(courtID))
+	bookings, err := s.bookingRepo.GetByCourtID(strconv.Itoa(courtID))
 	if err != nil {
 		return nil, err
 	}

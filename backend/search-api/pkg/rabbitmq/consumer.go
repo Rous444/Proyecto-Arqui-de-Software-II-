@@ -2,6 +2,7 @@ package rabbitmq
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -19,6 +20,10 @@ type Consumer struct {
 	solr    *solr.Client
 	cache   *cache.CacheManager
 }
+
+// errCourtNotFound indica que bookings-api ya no tiene la cancha (fue borrada
+// después de publicarse el evento). Reintentar no sirve: se borra de Solr.
+var errCourtNotFound = errors.New("cancha no encontrada en bookings-api")
 
 type CRUDMessage struct {
 	Operation  string `json:"operation"` // "create", "update", "delete"
@@ -101,6 +106,12 @@ func NewConsumer(solrClient *solr.Client, cacheManager *cache.CacheManager) (*Co
 
 // Start inicia el consumidor
 func (c *Consumer) Start(apiBaseURL string) error {
+	// Prefetch 1: RabbitMQ no entrega el siguiente mensaje hasta que este
+	// consumidor confirme (Ack/Nack) el anterior.
+	if err := c.channel.Qos(1, 0, false); err != nil {
+		return fmt.Errorf("error configurando QoS: %w", err)
+	}
+
 	msgs, err := c.channel.Consume(
 		"search_sync", // cola
 		"",            // consumer
@@ -141,6 +152,17 @@ func (c *Consumer) handleMessage(msg amqp.Delivery, apiBaseURL string) {
 	case "create", "update":
 		// Obtener datos completos de la API principal
 		court, err := c.fetchCourtFromAPI(apiBaseURL, crudMsg.EntityID)
+		if errors.Is(err, errCourtNotFound) {
+			// La cancha se borró antes de procesar este evento: se saca del índice
+			// y se confirma el mensaje para no reencolarlo para siempre.
+			log.Printf("Cancha %d ya no existe en bookings-api; se elimina de SolR", crudMsg.EntityID)
+			if err := c.solr.DeleteDocument(fmt.Sprintf("%d", crudMsg.EntityID)); err != nil {
+				log.Printf("Error eliminando de SolR: %v", err)
+				msg.Nack(false, true)
+				return
+			}
+			break
+		}
 		if err != nil {
 			log.Printf("Error obteniendo cancha de la API: %v", err)
 			msg.Nack(false, true) // Reintentar
@@ -187,6 +209,9 @@ func (c *Consumer) fetchCourtFromAPI(baseURL string, id int) (*solr.SolrDocument
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, errCourtNotFound
+	}
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("API retornó código %d", resp.StatusCode)
 	}

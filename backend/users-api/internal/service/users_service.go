@@ -17,9 +17,13 @@ type userService struct {
 
 // NewUserService crea una nueva instancia del servicio de usuarios
 func NewUserService() domain.UserService {
-	return &userService{
-		repo: repository.NewUserRepository(),
-	}
+	return NewUserServiceWithRepository(repository.NewUserRepository())
+}
+
+// NewUserServiceWithRepository recibe el repositorio desde afuera (inyección de
+// dependencias). Así los tests pueden pasarle un repositorio en memoria.
+func NewUserServiceWithRepository(repo domain.UserRepository) domain.UserService {
+	return &userService{repo: repo}
 }
 
 // hashPassword encripta la contraseña usando bcrypt
@@ -54,12 +58,6 @@ func generateToken(user *domain.User) (string, error) {
 
 // CreateUser crea un nuevo usuario
 func (s *userService) CreateUser(req *domain.CreateUserRequest) (*domain.User, error) {
-	// Validar que el email no exista
-	existingUser, err := s.repo.GetByEmail(req.Email)
-	if existingUser != nil {
-		return nil, errors.New("el email ya está registrado")
-	}
-
 	// Validar que el email no esté vacío
 	if req.Email == "" {
 		return nil, errors.New("el email es requerido")
@@ -68,6 +66,15 @@ func (s *userService) CreateUser(req *domain.CreateUserRequest) (*domain.User, e
 	// Validar que la contraseña tenga al menos 6 caracteres
 	if len(req.Password) < 6 {
 		return nil, errors.New("la contraseña debe tener al menos 6 caracteres")
+	}
+
+	// Validar que el email no exista
+	existingUser, err := s.repo.GetByEmail(req.Email)
+	if err != nil {
+		return nil, err
+	}
+	if existingUser != nil {
+		return nil, errors.New("el email ya está registrado")
 	}
 
 	// Hashear la contraseña

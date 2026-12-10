@@ -18,9 +18,14 @@ type courtRepository struct {
 }
 
 func NewCourtRepository() domain.CourtRepository {
+	return NewCourtRepositoryWithDB(db.DB)
+}
+
+// NewCourtRepositoryWithDB permite inyectar la base (se usa en los tests de Mongo).
+func NewCourtRepositoryWithDB(database *mongo.Database) domain.CourtRepository {
 	return &courtRepository{
-		collection: db.DB.Collection("courts"),
-		counters:   db.DB.Collection("counters"),
+		collection: database.Collection("courts"),
+		counters:   database.Collection("counters"),
 	}
 }
 

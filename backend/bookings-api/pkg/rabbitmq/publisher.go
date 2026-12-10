@@ -84,7 +84,10 @@ func (p *Publisher) PublishCRUDEvent(eventType string, entityID interface{}, ent
 		false,        // immediate
 		amqp.Publishing{
 			ContentType: "application/json",
-			Body:        body,
+			// Persistent: el mensaje se guarda en disco; junto con la cola durable,
+			// sobrevive a un reinicio de RabbitMQ.
+			DeliveryMode: amqp.Persistent,
+			Body:         body,
 		},
 	)
 

@@ -78,14 +78,8 @@ func (s *searchService) SearchCourts(req *domain.SearchRequest) (*domain.SearchR
 		return &response, nil
 	}
 
-	// Buscar canchas en SolR
-	courts, err := s.repo.Search(req)
-	if err != nil {
-		return nil, err
-	}
-
-	// Contar total de resultados
-	total, err := s.repo.Count(req)
+	// Buscar canchas en SolR: la página y el total vienen en una sola consulta
+	courts, total, err := s.repo.Search(req)
 	if err != nil {
 		return nil, err
 	}
@@ -118,15 +112,16 @@ func (s *searchService) validateSort(sort []string) error {
 		"sport_type":     true,
 	}
 
-	for _, sortField := range sort {
+	for i, sortField := range sort {
 		// Formato esperado: "field_name asc" o "field_name desc"
-		parts := strings.Split(sortField, " ")
+		parts := strings.Fields(sortField)
 		if len(parts) != 2 {
 			return errors.New("formato de ordenamiento inválido. Use: 'campo asc' o 'campo desc'")
 		}
 
 		field := parts[0]
-		direction := parts[1]
+		direction := strings.ToLower(parts[1])
+		sort[i] = field + " " + direction
 
 		if !validFields[field] {
 			return fmt.Errorf("campo de ordenamiento inválido: %s. Campos válidos: name, price_per_hour, created_at, updated_at, location, sport_type", field)

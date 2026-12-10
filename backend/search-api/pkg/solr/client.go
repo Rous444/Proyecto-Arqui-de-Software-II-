@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -31,22 +33,52 @@ type SolrDocument struct {
 	OwnerID      int       `json:"owner_id"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
+	// Campos derivados, se calculan en IndexDocument: texto normalizado sin
+	// acentos para buscar, y la ubicación normalizada para filtrar.
+	SearchText   string `json:"search_text,omitempty"`
+	LocationNorm string `json:"location_norm,omitempty"`
 }
 
-// SolrDocumentRaw representa un documento como viene de Solr (con arrays)
+// multi acepta un valor suelto o un arreglo. Según cómo esté definido el campo
+// en el schema (single o multiValued), Solr devuelve "x" o ["x"].
+type multi[T any] []T
+
+func (m *multi[T]) UnmarshalJSON(b []byte) error {
+	b = bytes.TrimSpace(b)
+	if string(b) == "null" {
+		*m = nil
+		return nil
+	}
+	if len(b) > 0 && b[0] == '[' {
+		var arr []T
+		if err := json.Unmarshal(b, &arr); err != nil {
+			return err
+		}
+		*m = arr
+		return nil
+	}
+	var v T
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	*m = multi[T]{v}
+	return nil
+}
+
+// SolrDocumentRaw representa un documento como viene de Solr
 type SolrDocumentRaw struct {
-	ID           string      `json:"id"`
-	Name         []string    `json:"name"`
-	SportType    []string    `json:"sport_type"`
-	Location     []string    `json:"location"`
-	Address      []string    `json:"address"`
-	PricePerHour []float64   `json:"price_per_hour"`
-	Description  []string    `json:"description"`
-	ImageURL     []string    `json:"image_url"`
-	IsAvailable  []bool      `json:"is_available"`
-	OwnerID      []int       `json:"owner_id"`
-	CreatedAt    []time.Time `json:"created_at"`
-	UpdatedAt    []time.Time `json:"updated_at"`
+	ID           string           `json:"id"`
+	Name         multi[string]    `json:"name"`
+	SportType    multi[string]    `json:"sport_type"`
+	Location     multi[string]    `json:"location"`
+	Address      multi[string]    `json:"address"`
+	PricePerHour multi[float64]   `json:"price_per_hour"`
+	Description  multi[string]    `json:"description"`
+	ImageURL     multi[string]    `json:"image_url"`
+	IsAvailable  multi[bool]      `json:"is_available"`
+	OwnerID      multi[int]       `json:"owner_id"`
+	CreatedAt    multi[time.Time] `json:"created_at"`
+	UpdatedAt    multi[time.Time] `json:"updated_at"`
 }
 
 // ToSolrDocument convierte un SolrDocumentRaw a SolrDocument
@@ -117,6 +149,15 @@ func NewClient(host, port, core string) *Client {
 	}
 }
 
+// NewClientFromURL crea un cliente apuntando a la URL completa de un core
+// (por ejemplo http://localhost:8983/solr/courts). Se usa en los tests.
+func NewClientFromURL(baseURL string) *Client {
+	return &Client{
+		baseURL: baseURL,
+		client:  &http.Client{Timeout: 10 * time.Second},
+	}
+}
+
 // CreateCore crea el core de SolR si no existe
 func (c *Client) CreateCore() error {
 	// Verificar si el core existe
@@ -157,46 +198,76 @@ func (c *Client) CreateCore() error {
 	return c.setupSchema()
 }
 
-// setupSchema configura el schema de SolR
+// schemaFields son los campos del índice. "id" no va porque ya viene en el
+// configset _default. Los *_str son copias sin tokenizar para poder ordenar
+// por texto; search_text y location_norm se usan para buscar sin acentos.
+var schemaFields = []map[string]interface{}{
+	{"name": "name", "type": "text_general", "multiValued": false, "indexed": true, "stored": true},
+	{"name": "sport_type", "type": "string", "indexed": true, "stored": true},
+	{"name": "location", "type": "text_general", "multiValued": false, "indexed": true, "stored": true},
+	{"name": "address", "type": "text_general", "multiValued": false, "indexed": true, "stored": true},
+	{"name": "price_per_hour", "type": "pdouble", "indexed": true, "stored": true},
+	{"name": "description", "type": "text_general", "multiValued": false, "indexed": true, "stored": true},
+	{"name": "image_url", "type": "string", "indexed": false, "stored": true},
+	{"name": "is_available", "type": "boolean", "indexed": true, "stored": true},
+	{"name": "owner_id", "type": "pint", "indexed": true, "stored": true},
+	{"name": "created_at", "type": "pdate", "indexed": true, "stored": true},
+	{"name": "updated_at", "type": "pdate", "indexed": true, "stored": true},
+	{"name": "search_text", "type": "text_general", "multiValued": false, "indexed": true, "stored": false},
+	{"name": "location_norm", "type": "text_general", "multiValued": false, "indexed": true, "stored": false},
+	{"name": "name_str", "type": "string", "docValues": true, "indexed": true, "stored": false},
+	{"name": "location_str", "type": "string", "docValues": true, "indexed": true, "stored": false},
+	{"name": "sport_type_str", "type": "string", "docValues": true, "indexed": true, "stored": false},
+}
+
+var schemaCopyFields = [][2]string{
+	{"name", "name_str"},
+	{"location", "location_str"},
+	{"sport_type", "sport_type_str"},
+}
+
+// setupSchema crea los campos que falten. Cada campo va en su propio comando:
+// el Schema API aplica cada pedido entero o nada, así que mandarlos juntos hacía
+// que un solo campo existente (como "id") cancelara todos los demás.
 func (c *Client) setupSchema() error {
-	schema := map[string]interface{}{
-		"add-field": []map[string]interface{}{
-			{"name": "id", "type": "string", "indexed": true, "stored": true, "required": true},
-			{"name": "name", "type": "text_general", "indexed": true, "stored": true},
-			{"name": "sport_type", "type": "string", "indexed": true, "stored": true},
-			{"name": "location", "type": "text_general", "indexed": true, "stored": true},
-			{"name": "address", "type": "text_general", "indexed": true, "stored": true},
-			{"name": "price_per_hour", "type": "pdouble", "indexed": true, "stored": true},
-			{"name": "description", "type": "text_general", "indexed": true, "stored": true},
-			{"name": "image_url", "type": "string", "indexed": false, "stored": true},
-			{"name": "is_available", "type": "boolean", "indexed": true, "stored": true},
-			{"name": "owner_id", "type": "pint", "indexed": true, "stored": true},
-			{"name": "created_at", "type": "pdate", "indexed": true, "stored": true},
-			{"name": "updated_at", "type": "pdate", "indexed": true, "stored": true},
-		},
+	created := map[string]bool{}
+	for _, field := range schemaFields {
+		ok, err := c.schemaCommand("add-field", field)
+		if err != nil {
+			return err
+		}
+		if ok {
+			created[field["name"].(string)] = true
+		}
 	}
-
-	url := fmt.Sprintf("%s/schema", c.baseURL)
-	data, _ := json.Marshal(schema)
-
-	req, err := http.NewRequest("POST", url, bytes.NewBuffer(data))
-	if err != nil {
-		return err
+	// La copia solo se agrega si el destino lo creamos recién: si ya existía,
+	// su copyField también existe y duplicarlo copiaría el valor dos veces.
+	for _, cf := range schemaCopyFields {
+		if !created[cf[1]] {
+			continue
+		}
+		if _, err := c.schemaCommand("add-copy-field", map[string]string{"source": cf[0], "dest": cf[1]}); err != nil {
+			return err
+		}
 	}
-	req.Header.Set("Content-Type", "application/json")
+	log.Printf("Schema de SolR verificado: %d campos nuevos", len(created))
+	return nil
+}
 
-	resp, err := c.client.Do(req)
+// schemaCommand manda un comando al Schema API. Devuelve false (sin error) si
+// Solr lo rechaza, por ejemplo porque el campo ya existe.
+func (c *Client) schemaCommand(command string, body interface{}) (bool, error) {
+	data, err := json.Marshal(map[string]interface{}{command: body})
 	if err != nil {
-		return err
+		return false, err
+	}
+	resp, err := c.client.Post(c.baseURL+"/schema", "application/json", bytes.NewReader(data))
+	if err != nil {
+		return false, fmt.Errorf("error configurando schema: %w", err)
 	}
 	defer resp.Body.Close()
-
-	// Ignorar errores de campos que ya existen
-	if resp.StatusCode != 200 {
-		log.Printf("Advertencia: Error configurando schema (puede que ya exista): %d", resp.StatusCode)
-	}
-
-	return nil
+	_, _ = io.Copy(io.Discard, resp.Body)
+	return resp.StatusCode == http.StatusOK, nil
 }
 
 // ConfigureSchema configura el schema de SolR (alias público de setupSchema)
@@ -207,6 +278,9 @@ func (c *Client) ConfigureSchema() error {
 // IndexDocument indexa un documento en SolR
 func (c *Client) IndexDocument(doc SolrDocument) error {
 	updateURL := fmt.Sprintf("%s/update?commit=true", c.baseURL)
+
+	doc.SearchText = BuildSearchText(doc)
+	doc.LocationNorm = strings.Join(Terms(doc.Location), " ")
 
 	update := map[string]interface{}{
 		"add": []SolrDocument{doc},
@@ -303,53 +377,38 @@ func (c *Client) DeleteDocument(id string) error {
 	return nil
 }
 
-// Search busca documentos en SolR
-func (c *Client) Search(query string, filters map[string]string, sort []string, page, limit int) (*SolrResponse, error) {
+// Search busca documentos en SolR. q es la consulta principal, fq los filtros
+// (no afectan la relevancia y Solr los cachea por separado), sort los órdenes
+// ("campo asc") y page/limit la paginación. En la misma respuesta viene numFound,
+// el total de resultados, así que no hace falta una segunda consulta para contar.
+func (c *Client) Search(q string, fq []string, sort []string, page, limit int) (*SolrResponse, error) {
 	searchURL := fmt.Sprintf("%s/select", c.baseURL)
 
-	// Construir query
-	q := query
 	if q == "" {
 		q = "*:*"
 	}
-
-	// Construir filtros
-	fq := []string{}
-	for key, value := range filters {
-		if value != "" {
-			fq = append(fq, fmt.Sprintf("%s:%s", key, value))
-		}
+	if page <= 0 {
+		page = 1
+	}
+	if limit < 0 {
+		limit = 0
 	}
 
-	// Construir sort
-	sortStr := "id asc"
+	params := url.Values{}
+	params.Set("q", q)
+	params.Set("start", strconv.Itoa((page-1)*limit))
+	params.Set("rows", strconv.Itoa(limit))
+	params.Set("wt", "json")
 	if len(sort) > 0 {
-		sortStr = ""
-		for i, s := range sort {
-			if i > 0 {
-				sortStr += ","
-			}
-			sortStr += s
+		params.Set("sort", strings.Join(sort, ","))
+	}
+	for _, f := range fq {
+		if f != "" {
+			params.Add("fq", f)
 		}
 	}
 
-	// Usar url.Values para codificar correctamente los parámetros
-	params := make(map[string][]string)
-	params["q"] = []string{q}
-	params["sort"] = []string{sortStr}
-	params["start"] = []string{fmt.Sprintf("%d", (page-1)*limit)}
-	params["rows"] = []string{fmt.Sprintf("%d", limit)}
-	params["wt"] = []string{"json"}
-
-	// Agregar filtros si existen
-	if len(fq) > 0 {
-		for _, filter := range fq {
-			params["fq"] = append(params["fq"], filter)
-		}
-	}
-
-	// Construir URL completa con parámetros codificados
-	finalURL := searchURL + "?" + encodeParams(params)
+	finalURL := searchURL + "?" + params.Encode()
 
 	req, err := http.NewRequest("GET", finalURL, nil)
 	if err != nil {
@@ -388,26 +447,6 @@ func min(a, b int) int {
 		return a
 	}
 	return b
-}
-
-// encodeParams codifica correctamente los parámetros de URL
-func encodeParams(params map[string][]string) string {
-	values := url.Values(params)
-	return values.Encode()
-}
-
-func joinStrings(strs []string, sep string) string {
-	if len(strs) == 0 {
-		return ""
-	}
-	result := ""
-	for i, s := range strs {
-		if i > 0 {
-			result += sep
-		}
-		result += s
-	}
-	return result
 }
 
 func getEnv(key, defaultValue string) string {

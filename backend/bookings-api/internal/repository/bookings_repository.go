@@ -18,8 +18,13 @@ type bookingRepository struct {
 
 // NewBookingRepository crea una nueva instancia del repositorio de reservas
 func NewBookingRepository() domain.BookingRepository {
+	return NewBookingRepositoryWithDB(db.DB)
+}
+
+// NewBookingRepositoryWithDB permite inyectar la base (se usa en los tests de Mongo).
+func NewBookingRepositoryWithDB(database *mongo.Database) domain.BookingRepository {
 	return &bookingRepository{
-		collection: db.DB.Collection("bookings"),
+		collection: database.Collection("bookings"),
 	}
 }
 

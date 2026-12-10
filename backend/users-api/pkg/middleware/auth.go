@@ -130,8 +130,9 @@ func AdminOrOwnerMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
-		// Si es el dueño (owner) o el mismo usuario, permitir acceso
-		if user.Role == "owner" || user.ID == id {
+		// Si no es admin, solo puede operar sobre su propio usuario.
+		// (Antes cualquier usuario con role "owner" podía editar/borrar a otros.)
+		if user.ID == id {
 			next.ServeHTTP(w, r)
 			return
 		}

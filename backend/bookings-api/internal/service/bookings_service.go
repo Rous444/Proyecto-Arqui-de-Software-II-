@@ -14,15 +14,21 @@ import (
 type bookingService struct {
 	repo       domain.BookingRepository
 	courtRepo  domain.CourtRepository
-	userClient *httpclient.Client
+	userClient UserValidator
 }
 
 // NewBookingService crea una nueva instancia del servicio de reservas
 func NewBookingService() domain.BookingService {
-	repo := repository.NewBookingRepository()
-	courtRepo := repository.NewCourtRepository()
-	userClient := httpclient.NewClient()
+	return NewBookingServiceWithDeps(
+		repository.NewBookingRepository(),
+		repository.NewCourtRepository(),
+		httpclient.NewClient(),
+	)
+}
 
+// NewBookingServiceWithDeps recibe las dependencias desde afuera (inyección de
+// dependencias), así los tests pueden pasar repositorios y un users-api simulados.
+func NewBookingServiceWithDeps(repo domain.BookingRepository, courtRepo domain.CourtRepository, userClient UserValidator) domain.BookingService {
 	return &bookingService{
 		repo:       repo,
 		courtRepo:  courtRepo,
@@ -203,17 +209,23 @@ func (s *bookingService) GetBookingByID(id string) (*domain.Booking, error) {
 	if err != nil {
 		return nil, err
 	}
-	if booking != nil {
-		s.enrichBooking(booking, false)
+	if booking == nil {
+		return nil, errors.New("reserva no encontrada")
 	}
+	s.enrichBooking(booking, false)
 	return booking, nil
 }
 
-// UpdateBooking actualiza una reserva con validacion de usuario y operaciones concurrentes
+// UpdateBooking actualiza una reserva. Antes de escribir valida, en paralelo,
+// que el owner exista en users-api y que el nuevo horario esté libre; recién si
+// las dos validaciones pasan se guarda el cambio.
 func (s *bookingService) UpdateBooking(id string, req *domain.UpdateBookingRequest, userID int, isAdmin bool) (*domain.Booking, error) {
 	booking, err := s.repo.GetByID(id)
 	if err != nil {
 		return nil, err
+	}
+	if booking == nil {
+		return nil, errors.New("reserva no encontrada")
 	}
 
 	if !isAdmin && booking.OwnerID != userID && booking.UserID != userID {
@@ -233,12 +245,6 @@ func (s *bookingService) UpdateBooking(id string, req *domain.UpdateBookingReque
 		booking.TotalPrice = *req.TotalPrice
 	}
 
-	if req.StartTime != nil || req.EndTime != nil {
-		if err := s.checkSlotConflict(booking.CourtID, booking.StartTime, booking.EndTime, id); err != nil {
-			return nil, err
-		}
-	}
-
 	var wg sync.WaitGroup
 	results := make(chan error, 2)
 
@@ -246,7 +252,7 @@ func (s *bookingService) UpdateBooking(id string, req *domain.UpdateBookingReque
 	go func() {
 		defer wg.Done()
 		if err := s.userClient.ValidateUserExists(booking.OwnerID); err != nil {
-			results <- fmt.Errorf("error validando usuario: %w", err)
+			results <- fmt.Errorf("error validando owner: %w", err)
 			return
 		}
 		results <- nil
@@ -255,8 +261,8 @@ func (s *bookingService) UpdateBooking(id string, req *domain.UpdateBookingReque
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		if err := s.repo.Update(id, booking); err != nil {
-			results <- err
+		if req.StartTime != nil || req.EndTime != nil {
+			results <- s.checkSlotConflict(booking.CourtID, booking.StartTime, booking.EndTime, id)
 			return
 		}
 		results <- nil
@@ -269,6 +275,10 @@ func (s *bookingService) UpdateBooking(id string, req *domain.UpdateBookingReque
 		if err != nil {
 			return nil, err
 		}
+	}
+
+	if err := s.repo.Update(id, booking); err != nil {
+		return nil, err
 	}
 
 	updatedBooking, err := s.repo.GetByID(id)
@@ -382,22 +392,25 @@ func (s *bookingService) AdminAction(id string, adminID int, action string) (*do
 	return booking, nil
 }
 
-// DeleteBooking elimina una reserva con validacion de permisos
+// DeleteBooking elimina una reserva con validacion de permisos y del owner
 func (s *bookingService) DeleteBooking(id string, userID int, isAdmin bool) error {
 	booking, err := s.repo.GetByID(id)
 	if err != nil {
 		return err
+	}
+	if booking == nil {
+		return errors.New("reserva no encontrada")
 	}
 
 	if !isAdmin && booking.OwnerID != userID && booking.UserID != userID {
 		return fmt.Errorf("no tienes permisos para eliminar esta reserva")
 	}
 
-	if err := s.repo.Delete(id); err != nil {
-		return err
+	if err := s.userClient.ValidateUserExists(booking.OwnerID); err != nil {
+		return fmt.Errorf("error validando owner: %w", err)
 	}
 
-	return nil
+	return s.repo.Delete(id)
 }
 
 // GetAllBookings obtiene todas las reservas

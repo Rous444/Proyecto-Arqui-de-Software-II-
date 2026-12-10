@@ -40,13 +40,13 @@ type SearchResponse struct {
 	TotalPages int      `json:"total_pages"`
 }
 
-// CourtRepository define la interfaz para el repositorio de canchas
+// CourtRepository define la interfaz para el repositorio de canchas.
+// Search devuelve la página pedida y el total de resultados.
 type CourtRepository interface {
-	Search(filters *SearchRequest) ([]*Court, error)
+	Search(filters *SearchRequest) ([]*Court, int, error)
 	GetByID(id int) (*Court, error)
 	GetBySportType(sportType string) ([]*Court, error)
 	GetByLocation(location string) ([]*Court, error)
-	Count(filters *SearchRequest) (int, error)
 }
 
 // SearchService define la interfaz para el servicio de búsqueda
