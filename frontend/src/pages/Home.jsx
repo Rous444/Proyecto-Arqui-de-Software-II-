@@ -1,66 +1,72 @@
-//búsqueda + listado
+// Búsqueda + listado: cada búsqueda y cada cambio de página consulta a
+// search-api, que resuelve el texto, los filtros, el orden y la paginación en Solr.
 import { useEffect, useState } from "react";
 import { searchCourts } from "@/api/search";
 import CourtCard from "@/components/CourtCard.jsx";
-import { normalizeQuery, norm, expandQuery } from "@/utils/text";
 
 const PAGE_SIZE = 9;
 
-export default function Home() {
-  const [q, setQ] = useState("");
-  const [page, setPage] = useState(1);
-  const [all, setAll] = useState([]); // 👈 lote cacheado
-  const [filtered, setFiltered] = useState([]); // 👈 resultado de filtro local
-  const [loading, setLoading] = useState(false);
+const SPORTS = [
+  { value: "", label: "Todos los deportes" },
+  { value: "football", label: "Fútbol" },
+  { value: "tennis", label: "Tenis" },
+  { value: "padel", label: "Pádel" },
+];
 
-  // 1) Cargar un lote amplio al iniciar (sin q)
+const SORTS = [
+  { value: "", label: "Más relevantes" },
+  { value: "price_per_hour asc", label: "Precio: menor a mayor" },
+  { value: "price_per_hour desc", label: "Precio: mayor a menor" },
+  { value: "name asc", label: "Nombre: A a Z" },
+];
+
+export default function Home() {
+  const [q, setQ] = useState(""); // lo que se está escribiendo
+  const [query, setQuery] = useState(""); // lo que se buscó al apretar Buscar
+  const [sport, setSport] = useState("");
+  const [sort, setSort] = useState("");
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState({ courts: [], total: 0, total_pages: 0 });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
   useEffect(() => {
+    let cancelled = false;
     (async () => {
       setLoading(true);
+      setError("");
       try {
-        // si tu API no soporta size grande, subí la paginación o cambiá a 200
-        const wide = await searchCourts(undefined, {
-          page: 1,
-          limit: 500,
-          sort: "price_per_hour asc",
-        });
-        const courts = Array.isArray(wide?.courts) ? wide.courts : [];
-        setAll(courts);
-        setFiltered(courts);
+        const params = { page, limit: PAGE_SIZE };
+        if (sport) params.sport_type = sport;
+        if (sort) params.sort = sort;
+        const data = await searchCourts(query, params);
+        if (!cancelled) {
+          setResult({
+            courts: Array.isArray(data?.courts) ? data.courts : [],
+            total: data?.total || 0,
+            total_pages: data?.total_pages || 0,
+          });
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setResult({ courts: [], total: 0, total_pages: 0 });
+          setError(err?.response?.data?.error || "No se pudo realizar la búsqueda");
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
-  }, []);
-
-  // 2) Filtro local (insensible a acentos y mayúsculas, con sinónimos)
-  const applyLocalFilter = (raw) => {
-    const nq = normalizeQuery(raw);
-    if (!nq) return setFiltered(all);
-
-    const variants = expandQuery(raw); // incluye nq + sinónimos
-    const match = (txt) => {
-      const t = norm(txt);
-      return variants.some((v) => t.includes(v));
+    return () => {
+      cancelled = true;
     };
+  }, [query, sport, sort, page]);
 
-    const result = all.filter((it) =>
-      match(it.name) || match(it.sport_type || it.sport) || match(it.location || it.city)
-    );
-
-    setFiltered(result);
-  };
-
-  // 3) Buscar (solo local). Si querés, dejá un plan B al backend acá.
   const onSearch = () => {
     setPage(1);
-    applyLocalFilter(q);
+    setQuery(q.trim());
   };
 
-  // 4) Datos paginados para render
-  const start = (page - 1) * PAGE_SIZE;
-  const current = filtered.slice(start, start + PAGE_SIZE);
-  const total = filtered.length;
+  const { courts, total, total_pages: totalPages } = result;
 
   return (
     <main className="container">
@@ -71,7 +77,7 @@ export default function Home() {
             style={{ flex: 1 }}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="cordoba, fútbol5, sintético..."
+            placeholder="cordoba, fútbol 5, sintético..."
             onKeyDown={(e) => {
               if (e.key === "Enter") onSearch();
             }}
@@ -80,17 +86,56 @@ export default function Home() {
             Buscar
           </button>
         </div>
+        <div className="row" style={{ marginTop: 8, gap: 8, flexWrap: "wrap" }}>
+          <select
+            value={sport}
+            onChange={(e) => {
+              setSport(e.target.value);
+              setPage(1);
+            }}
+          >
+            {SPORTS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+          <select
+            value={sort}
+            onChange={(e) => {
+              setSort(e.target.value);
+              setPage(1);
+            }}
+          >
+            {SORTS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+          {!loading && !error && (
+            <span style={{ color: "var(--muted)", alignSelf: "center" }}>
+              {total} {total === 1 ? "cancha" : "canchas"}
+            </span>
+          )}
+        </div>
       </div>
 
       {loading && <div className="card">Cargando…</div>}
 
+      {error && (
+        <div className="card" style={{ marginBottom: 14, color: "var(--danger, #c0392b)" }}>
+          {error}
+        </div>
+      )}
+
       <section className="grid">
-        {current.map((c) => (
+        {courts.map((c) => (
           <CourtCard key={c.id} court={c} />
         ))}
       </section>
 
-      {!loading && current.length === 0 && (
+      {!loading && !error && courts.length === 0 && (
         <div
           className="card"
           style={{ marginTop: 14, textAlign: "center", color: "var(--muted)" }}
@@ -99,22 +144,21 @@ export default function Home() {
         </div>
       )}
 
-      {total > PAGE_SIZE && (
-        <div
-          className="row"
-          style={{ justifyContent: "center", marginTop: 16 }}
-        >
+      {totalPages > 1 && (
+        <div className="row" style={{ justifyContent: "center", marginTop: 16 }}>
           <button
             className="btn-outline btn-small"
-            disabled={page === 1}
+            disabled={page === 1 || loading}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
           >
             Anterior
           </button>
-          <span className="kbd">{page}</span>
+          <span className="kbd">
+            {page} / {totalPages}
+          </span>
           <button
             className="btn-outline btn-small"
-            disabled={start + PAGE_SIZE >= total}
+            disabled={page >= totalPages || loading}
             onClick={() => setPage((p) => p + 1)}
           >
             Siguiente
